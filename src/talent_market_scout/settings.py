@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=0, ge=0, le=3)
 
     scout_enable_live: bool = False
+    scout_read_only: bool = False
     scout_db_path: Path = Path(".scout/checkpoints.sqlite3")
     scout_budget_path: Path = Path(".scout/adzuna-budget.sqlite3")
     scout_require_approval: bool = False

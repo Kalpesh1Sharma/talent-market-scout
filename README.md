@@ -16,6 +16,71 @@ $env:SCOUT_ENABLE_LIVE = 'false'
 
 Open `http://127.0.0.1:8000/docs` or check `GET /health`. Health and OpenAPI work with live execution disabled. For a live run, set `SCOUT_ENABLE_LIVE=true` before starting the server and supply the Adzuna credentials plus a Gemini or Groq key. A live run may spend quota as soon as it is started. Set `SCOUT_REQUIRE_APPROVAL=true` to pause before provider requests. Model calls still occur during assessment and planning.
 
+## Scout workspace
+
+Use Node 22.13 or later within the Node 22 release line, or Node 24 and later. To browse existing reports without spending provider quota, start FastAPI from the repository root in one PowerShell terminal.
+
+```powershell
+$env:SCOUT_READ_ONLY = 'true'
+$env:SCOUT_ENABLE_LIVE = 'false'
+$env:SCOUT_ENABLE_ANALYSIS_MODELS = 'false'
+.\.venv\Scripts\python.exe -m uvicorn talent_market_scout.api:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal at the repository root, start Vite.
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:5173`, select **Reports**, and enter the research ID. If the local checkpoint and report databases contain the corresponding runs, these links open their latest published versions.
+
+- [Bangalore Data Analyst](http://127.0.0.1:5173/research/6b6b757b-c4a3-4e9c-b3fa-c39cbb6c1f7b/report) · `6b6b757b-c4a3-4e9c-b3fa-c39cbb6c1f7b`
+- [Texas Mechanical Engineer](http://127.0.0.1:5173/research/8230238d-a7ac-4f4e-a1de-a7dcdf9f0a3c/report) · `8230238d-a7ac-4f4e-a1de-a7dcdf9f0a3c`
+
+**Research history** and **Reports** save recently opened IDs and basic metadata in the current browser. A teammate can reopen a run on the same backend by ID. With private live execution enabled, Research history can reopen outstanding clarification and approval checkpoints. JSON and Markdown downloads use the displayed report version.
+
+Only in a private, access-controlled environment, set `SCOUT_READ_ONLY=false`, `SCOUT_ENABLE_LIVE=true` and `SCOUT_REQUIRE_APPROVAL=true` with configured provider credentials on the server. Starting research or generating reports can use quota. Regeneration uses retained postings. The retry option reuses successful skill extraction and retries failed batches. Clearing it recomputes extraction.
+
+### Build and deployment
+
+Build the frontend before starting FastAPI. Run these commands from the repository root.
+
+```powershell
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+$env:SCOUT_READ_ONLY = 'true'
+$env:SCOUT_ENABLE_LIVE = 'false'
+$env:SCOUT_ENABLE_ANALYSIS_MODELS = 'false'
+.\.venv\Scripts\python.exe -m uvicorn talent_market_scout.api:app --host 127.0.0.1 --port 8000
+```
+
+FastAPI serves the built workspace, deep links, API and `/docs` on port 8000. Deploy the build with the Python application and start the process from the repository root so it can find `frontend/dist`. Vite proxies `/api` to port 8000 in development. The production bundle uses same-origin API paths by default. An optional `VITE_API_BASE_URL` sets the public API origin or reverse-proxy prefix at build time. Keep credentials entirely in server-side settings. Prefer a same-origin reverse proxy for split deployments.
+
+Set `SCOUT_READ_ONLY=true` explicitly in public deployments. This blocks start, resume, analysis and regeneration requests even if provider credentials or live flags are present. Use an approved demo dataset for public report access. For private evidence, protect the workspace and API behind an authenticated gateway. Before enabling private live research, enforce access and quotas at the server. Mount persistent storage for the configured checkpoint, reports and budget SQLite paths, and back it up. Ephemeral hosting can lose all three databases, and separate replicas with independent volumes do not share state or quotas.
+
+### Frontend checks
+
+From the repository root run the following. Browser tests intercept the API with contract-derived fixtures.
+
+```powershell
+npm.cmd --prefix frontend run test
+npm.cmd --prefix frontend run typecheck
+npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend run build
+$env:SCOUT_BROWSER_CHANNEL = 'chrome' # Use installed Chrome, or install Chromium using Playwright
+npm.cmd --prefix frontend run test:browser
+```
+
+Regenerate the frontend’s API types after changing FastAPI contracts.
+
+```powershell
+.\.venv\Scripts\python.exe -c "from pathlib import Path; import json; from talent_market_scout.api import app; Path('frontend/.openapi.json').write_text(json.dumps(app.openapi()), encoding='utf-8')"
+npm.cmd --prefix frontend run schema
+```
+
 ## API
 
 The examples below submit a real run if copied to a server with live execution enabled. The offline command in the next section demonstrates the same routes with mock data.

@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from talent_market_scout.domain import HiringRequest
@@ -48,12 +50,21 @@ def _reports(request: Request) -> ReportService:
 Reports = Annotated[ReportService, Depends(_reports)]
 
 
+def _allow_writes(request: Request) -> None:
+    if getattr(request.app.state, "read_only", False):
+        raise HTTPException(403, "This Scout installation is read-only.")
+
+
+write_dependencies = [Depends(_allow_writes)]
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     models: ModelRunner | None = None,
     provider: JobsProvider | None = None,
     clock: Callable[[], datetime] = utc_now,
+    frontend_dist: Path = Path("frontend/dist"),
 ) -> FastAPI:
     if (models is None) != (provider is None):
         raise ValueError("Inject both the jobs provider and model runner.")
@@ -61,9 +72,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         config = settings if settings is not None else Settings()
+        application.state.read_only = config.scout_read_only
         async with AsyncExitStack() as stack:
-            active_models, active_provider = models, provider
-            if active_models is None and config.scout_enable_live and config.adzuna_app_id and config.adzuna_app_key:
+            active_models, active_provider = (None, None) if config.scout_read_only else (models, provider)
+            allow_live = config.scout_enable_live and not config.scout_read_only
+            if active_models is None and allow_live and config.adzuna_app_id and config.adzuna_app_key:
                 if config.gemini_api_key or config.groq_api_key:
                     active_models = ModelRunner.from_settings(config)
                     active_provider = await stack.enter_async_context(AdzunaProvider(config, allow_live=True))
@@ -72,7 +85,10 @@ def create_app(
                     open_scout_service(config, active_models, active_provider, clock=clock)
                 )
             analysis_models = active_models
-            if analysis_models is None and config.scout_enable_analysis_models and (config.gemini_api_key or config.groq_api_key):
+            if (
+                analysis_models is None and not config.scout_read_only and config.scout_enable_analysis_models
+                and (config.gemini_api_key or config.groq_api_key)
+            ):
                 analysis_models = ModelRunner.from_settings(config)
             application.state.reports = ReportService(
                 config, analysis_models or ModelRunner((), timeout=config.llm_timeout_seconds, retries=0), clock,
@@ -98,11 +114,22 @@ def create_app(
     async def invalid_resume(request: Request, error: InvalidResumeError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
-    @application.get("/health")
-    async def health() -> HealthResponse:
+    @application.get("/health", responses={200: {"headers": {
+        "X-Scout-Mode": {
+            "description": "Capabilities of this Scout installation.",
+            "schema": {"type": "string", "enum": ["read-only", "research", "saved-reports"]},
+        },
+    }}})
+    async def health(request: Request, response: Response) -> HealthResponse:
+        if getattr(request.app.state, "read_only", False):
+            response.headers["X-Scout-Mode"] = "read-only"
+        elif getattr(request.app.state, "scout", None) is not None:
+            response.headers["X-Scout-Mode"] = "research"
+        else:
+            response.headers["X-Scout-Mode"] = "saved-reports"
         return HealthResponse()
 
-    @application.post("/runs", status_code=201)
+    @application.post("/runs", status_code=201, dependencies=write_dependencies)
     async def start_run(request: HiringRequest, scout: Scout) -> RunResponse:
         return await scout.start(request)
 
@@ -114,7 +141,7 @@ def create_app(
     async def get_pending(run_id: UUID, scout: Scout) -> PendingResponse:
         return await scout.pending(run_id)
 
-    @application.post("/runs/{run_id}/resume")
+    @application.post("/runs/{run_id}/resume", dependencies=write_dependencies)
     async def resume_run(run_id: UUID, request: ResumeRequest, scout: Scout) -> RunResponse:
         return await scout.resume(run_id, request)
 
@@ -122,7 +149,7 @@ def create_app(
     async def get_postings(run_id: UUID, scout: Scout) -> PostingsResponse:
         return await scout.postings(run_id)
 
-    @application.post("/runs/{run_id}/analyze")
+    @application.post("/runs/{run_id}/analyze", dependencies=write_dependencies)
     async def analyze_saved(run_id: UUID, reports: Reports, options: AnalysisRequest | None = None) -> AnalysisResponse:
         return await reports.analyze_saved(run_id, options or AnalysisRequest())
 
@@ -130,7 +157,7 @@ def create_app(
     async def get_analysis(run_id: UUID, reports: Reports) -> AnalysisResponse:
         return await reports.analysis(run_id)
 
-    @application.post("/runs/{run_id}/report/regenerate")
+    @application.post("/runs/{run_id}/report/regenerate", dependencies=write_dependencies)
     async def regenerate_report(
         run_id: UUID, reports: Reports, options: RegenerationRequest | None = None,
     ) -> AnalysisResponse:
@@ -149,6 +176,22 @@ def create_app(
         if format == "markdown":
             return Response(render_markdown(brief), media_type="text/markdown", headers=headers)
         return Response(brief.model_dump_json(indent=2), media_type="application/json", headers=headers)
+
+    dist = frontend_dist.resolve()
+    if (dist / "index.html").is_file() and (dist / "assets").is_dir():
+        application.mount("/assets", StaticFiles(directory=dist / "assets"), name="frontend-assets")
+
+        @application.get("/scout.svg", include_in_schema=False)
+        async def frontend_icon() -> FileResponse:
+            return FileResponse(dist / "scout.svg", media_type="image/svg+xml")
+
+        @application.get("/", include_in_schema=False)
+        @application.get("/history", include_in_schema=False)
+        @application.get("/reports", include_in_schema=False)
+        @application.get("/research/{run_id}", include_in_schema=False)
+        @application.get("/research/{run_id}/report", include_in_schema=False)
+        async def frontend() -> FileResponse:
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
     return application
 
