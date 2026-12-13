@@ -9,6 +9,7 @@ import { useHealth } from '../api/health'
 import { SignalArt } from '../components/SignalArt'
 import { Button, Loading, Notice, PageIntro, useSingleFlight } from '../components/ui'
 import { rememberRun } from '../history'
+import { DemoReports } from './DemoReports'
 
 const examples = [
   { role: 'Data Analyst', location: 'Bangalore, India', short: 'Bangalore' },
@@ -25,7 +26,8 @@ export function ResearchForm() {
   const cache = useQueryClient()
   const health = useHealth()
   const send = useSingleFlight()
-  const savedOnly = health.data?.mode === 'read-only' || health.data?.mode === 'saved-reports'
+  const publicDemo = health.data?.mode === 'public-demo'
+  const savedOnly = publicDemo || health.data?.mode === 'read-only' || health.data?.mode === 'saved-reports'
   const mutation = useMutation({
     mutationFn: api.start,
     onSuccess: (run) => {
@@ -37,7 +39,7 @@ export function ResearchForm() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (savedOnly) return
+    if (savedOnly || health.isPending) return
     const data = new FormData(event.currentTarget)
     const value = (key: string) => String(data.get(key) ?? '').trim() || undefined
     const fields: Record<string, string> = {}
@@ -73,6 +75,11 @@ export function ResearchForm() {
 
   const errorFor = (name: string) => errors[name] && <span className="field-error" id={`error-${name}`}>{errors[name]}</span>
   const fieldProps = (name: string) => ({ 'aria-invalid': Boolean(errors[name]), 'aria-describedby': errors[name] ? `error-${name}` : undefined })
+
+  if (publicDemo) return <div className="research-page history-page">
+    <PageIntro kicker="Hiring intelligence" title="Scout" accent="demo" subtitle="Review the evidence, recommendations and methodology in a saved market brief." />
+    <DemoReports />
+  </div>
 
   return <div className="research-page">
     <div className="research-layout">
@@ -122,7 +129,7 @@ export function ResearchForm() {
           {mutation.error && <Notice danger>{mutation.error.message}</Notice>}
           <div className="form-footer">
             {mutation.isPending && <Loading>Scout is processing your request. Keep this tab open for the next step.</Loading>}
-            <Button type="submit" end={<ArrowRight size={18} />} disabled={mutation.isPending || savedOnly}>{mutation.isPending ? 'Starting research…' : 'Start research'}</Button>
+            <Button type="submit" end={<ArrowRight size={18} />} disabled={mutation.isPending || health.isPending || savedOnly}>{mutation.isPending ? 'Starting research…' : 'Start research'}</Button>
           </div>
         </form>
       </div>

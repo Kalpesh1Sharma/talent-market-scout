@@ -6,12 +6,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from talent_market_scout.domain import HiringRequest
 from talent_market_scout.analysis_models import AnalysisRequest, RegenerationRequest
+from talent_market_scout.demo import DemoCatalog, DemoReportSummary
 from talent_market_scout.graph import utc_now
 from talent_market_scout.jobs.adzuna import AdzunaProvider
 from talent_market_scout.jobs.base import JobsProvider
@@ -56,6 +58,11 @@ def _allow_writes(request: Request) -> None:
 
 
 write_dependencies = [Depends(_allow_writes)]
+_PUBLIC_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+    "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+)
 
 
 def create_app(
@@ -72,7 +79,15 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         config = settings if settings is not None else Settings()
-        application.state.read_only = config.scout_read_only
+        application.state.read_only = config.scout_read_only or config.scout_public_demo
+        if config.scout_public_demo:
+            application.state.demo = DemoCatalog.load(config.scout_demo_report_dir)
+            try:
+                yield
+            finally:
+                application.state.demo = None
+            return
+
         async with AsyncExitStack() as stack:
             active_models, active_provider = (None, None) if config.scout_read_only else (models, provider)
             allow_live = config.scout_enable_live and not config.scout_read_only
@@ -101,6 +116,32 @@ def create_app(
 
     application = FastAPI(title="Talent Market Scout", version="0.2.0", lifespan=lifespan)
 
+    @application.middleware("http")
+    async def deployment_boundary(request: Request, call_next) -> Response:
+        public_demo = getattr(request.app.state, "demo", None) is not None
+        if getattr(request.app.state, "read_only", False) and request.method not in ("GET", "HEAD", "OPTIONS"):
+            # Reject before FastAPI reads or validates a mutation body.
+            response = JSONResponse({"detail": "This Scout installation is read-only."}, status_code=403)
+        elif public_demo and request.url.path in ("/docs", "/docs/oauth2-redirect", "/redoc"):
+            response = JSONResponse({"detail": "Not Found"}, status_code=404)
+        else:
+            response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if public_demo:
+            response.headers["Content-Security-Policy"] = _PUBLIC_CSP
+            response.headers["X-Frame-Options"] = "DENY"
+            if request.url.path == "/demo/reports" or request.url.path.startswith("/runs/"):
+                response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+        # Keep field-level client diagnostics without reflecting submitted values.
+        return JSONResponse({"detail": [
+            {key: item[key] for key in ("loc", "type", "msg")} for item in error.errors()
+        ]}, status_code=422)
+
     @application.exception_handler(RunNotFoundError)
     async def unknown_run(request: Request, error: RunNotFoundError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=404)
@@ -117,17 +158,26 @@ def create_app(
     @application.get("/health", responses={200: {"headers": {
         "X-Scout-Mode": {
             "description": "Capabilities of this Scout installation.",
-            "schema": {"type": "string", "enum": ["read-only", "research", "saved-reports"]},
+            "schema": {"type": "string", "enum": ["public-demo", "read-only", "research", "saved-reports"]},
         },
     }}})
     async def health(request: Request, response: Response) -> HealthResponse:
-        if getattr(request.app.state, "read_only", False):
+        if getattr(request.app.state, "demo", None) is not None:
+            response.headers["X-Scout-Mode"] = "public-demo"
+        elif getattr(request.app.state, "read_only", False):
             response.headers["X-Scout-Mode"] = "read-only"
         elif getattr(request.app.state, "scout", None) is not None:
             response.headers["X-Scout-Mode"] = "research"
         else:
             response.headers["X-Scout-Mode"] = "saved-reports"
         return HealthResponse()
+
+    @application.get("/demo/reports")
+    async def demo_reports(request: Request) -> list[DemoReportSummary]:
+        catalog: DemoCatalog | None = getattr(request.app.state, "demo", None)
+        if catalog is None:
+            raise HTTPException(404, "Demonstration reports are not enabled.")
+        return catalog.list_reports()
 
     @application.post("/runs", status_code=201, dependencies=write_dependencies)
     async def start_run(request: HiringRequest, scout: Scout) -> RunResponse:
@@ -165,10 +215,16 @@ def create_app(
 
     @application.get("/runs/{run_id}/report", response_model=MarketReport, responses={200: {"content": {"text/markdown": {}}}})
     async def get_report(
-        run_id: UUID, reports: Reports, format: Literal["json", "markdown"] = "json", download: bool = False,
+        run_id: UUID, request: Request, format: Literal["json", "markdown"] = "json", download: bool = False,
         version: Annotated[int | None, Query(ge=1)] = None,
     ) -> MarketReport | Response:
-        brief = await reports.report(run_id, version)
+        catalog: DemoCatalog | None = getattr(request.app.state, "demo", None)
+        if catalog is None:
+            brief = await _reports(request).report(run_id, version)
+        else:
+            brief = catalog.get(run_id, version)
+            if brief is None:
+                raise RunNotFoundError("Demonstration report or version not found.")
         if format == "json" and not download:
             return brief
         extension = "md" if format == "markdown" else "json"

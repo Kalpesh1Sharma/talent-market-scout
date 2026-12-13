@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: talent-market-scout
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: SCOUT_PUBLIC_DEMO
+        value: "true"
+      - key: SCOUT_READ_ONLY
+        value: "true"
+      - key: SCOUT_ENABLE_LIVE
+        value: "false"
+      - key: SCOUT_ENABLE_ANALYSIS_MODELS
+        value: "false"

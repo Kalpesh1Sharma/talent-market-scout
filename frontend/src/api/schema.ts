@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/demo/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Demo Reports */
+        get: operations["demo_reports_demo_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -401,6 +418,27 @@ export interface components {
             seniority: components["schemas"]["PostingCount"][];
             /** Geography */
             geography: components["schemas"]["PostingCount"][];
+        };
+        /** DemoReportSummary */
+        DemoReportSummary: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Role */
+            role: string;
+            /** Location */
+            location: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Versions */
+            versions: number[];
+            /** Contains Mock Evidence */
+            contains_mock_evidence: boolean;
         };
         /**
          * DiagnosticCategory
@@ -1117,11 +1155,31 @@ export interface operations {
             200: {
                 headers: {
                     /** @description Capabilities of this Scout installation. */
-                    "X-Scout-Mode"?: "read-only" | "research" | "saved-reports";
+                    "X-Scout-Mode"?: "public-demo" | "read-only" | "research" | "saved-reports";
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    demo_reports_demo_reports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoReportSummary"][];
                 };
             };
         };

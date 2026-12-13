@@ -59,7 +59,7 @@ $env:SCOUT_ENABLE_ANALYSIS_MODELS = 'false'
 
 FastAPI serves the built workspace, deep links, API and `/docs` on port 8000. Deploy the build with the Python application and start the process from the repository root so it can find `frontend/dist`. Vite proxies `/api` to port 8000 in development. The production bundle uses same-origin API paths by default. An optional `VITE_API_BASE_URL` sets the public API origin or reverse-proxy prefix at build time. Keep credentials entirely in server-side settings. Prefer a same-origin reverse proxy for split deployments.
 
-Set `SCOUT_READ_ONLY=true` explicitly in public deployments. This blocks start, resume, analysis and regeneration requests even if provider credentials or live flags are present. Use an approved demo dataset for public report access. For private evidence, protect the workspace and API behind an authenticated gateway. Before enabling private live research, enforce access and quotas at the server. Mount persistent storage for the configured checkpoint, reports and budget SQLite paths, and back it up. Ephemeral hosting can lose all three databases, and separate replicas with independent volumes do not share state or quotas.
+Use `SCOUT_PUBLIC_DEMO=true` for public deployments. This mode serves only the approved catalogue and blocks research mutations. Local `SCOUT_READ_ONLY=true` still permits access to local saved reports by ID. See the [deployment and security guide](docs/deployment.md) for Docker, Render, dataset approval, and private live hosting.
 
 ### Frontend checks
 

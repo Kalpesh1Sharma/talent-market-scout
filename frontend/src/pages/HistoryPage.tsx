@@ -2,11 +2,14 @@ import { ArrowRight } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useHealth } from '../api/health'
 import { SignalArt } from '../components/SignalArt'
 import { Button, date, label, PageIntro } from '../components/ui'
 import { isRunId, useHistory } from '../history'
+import { DemoReports } from './DemoReports'
 
 export function HistoryPage({ reportsOnly = false }: { reportsOnly?: boolean }) {
+  const health = useHealth()
   const records = useHistory().filter((entry) => !reportsOnly || entry.version)
   const navigate = useNavigate()
   const fieldId = useId()
@@ -17,6 +20,13 @@ export function HistoryPage({ reportsOnly = false }: { reportsOnly?: boolean }) 
     const id = runId.trim().toLowerCase()
     setInvalid(!isRunId(id))
     if (isRunId(id)) void navigate(`/research/${id}${reportsOnly ? '/report' : ''}`)
+  }
+
+  if (reportsOnly && health.data?.mode === 'public-demo') {
+    return <div className="history-page">
+      <PageIntro title="Reports" subtitle="Explore the market briefs available in this public demonstration." />
+      <DemoReports />
+    </div>
   }
 
   return <div className="history-page">

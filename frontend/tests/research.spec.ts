@@ -78,3 +78,42 @@ test('mobile navigation opens a saved brief with missing compensation and uses t
   await expect(page.getByRole('link', { name: 'Download JSON' })).toHaveAttribute('href', /version=1$/)
   expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('public demo discovers saved reports without a UUID and lists only installed versions', async ({ page }) => {
+  let installed = false
+  const report = makeReport(3)
+  await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/health') {
+      return route.fulfill({ json: { status: 'ok' }, headers: { 'X-Scout-Mode': 'public-demo' } })
+    }
+    if (url.pathname === '/api/demo/reports') {
+      return route.fulfill({ json: installed ? [{
+        run_id: runId,
+        role: 'Mechanical Engineer',
+        location: 'Texas, US',
+        generated_at: report.generated_at,
+        versions: [3, 1],
+        contains_mock_evidence: true,
+      }] : [] })
+    }
+    if (url.pathname === `/api/runs/${runId}/report` && route.request().method() === 'GET') {
+      return route.fulfill({ json: makeReport(Number(url.searchParams.get('version') ?? 3)) })
+    }
+    await route.abort('blockedbyclient')
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'No demonstration reports are available' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start research' })).toHaveCount(0)
+  installed = true
+  await page.reload()
+  await page.getByRole('link', { name: /Mechanical Engineer/ }).click()
+  await expect(page.getByText('Saved demonstration report')).toBeVisible()
+  await expect(page.getByText(/It contains synthetic evidence/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Regenerate' })).toHaveCount(0)
+  const version = page.getByLabel('Report version')
+  await expect(version.getByRole('option', { name: 'Version 2' })).toHaveCount(0)
+  await version.selectOption('1')
+  await expect(page.getByText('Ready · Version 1')).toBeVisible()
+})

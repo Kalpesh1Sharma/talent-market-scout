@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     scout_enable_live: bool = False
     scout_read_only: bool = False
+    scout_public_demo: bool = False
+    scout_demo_report_dir: Path | None = None
     scout_db_path: Path = Path(".scout/checkpoints.sqlite3")
     scout_budget_path: Path = Path(".scout/adzuna-budget.sqlite3")
     scout_require_approval: bool = False

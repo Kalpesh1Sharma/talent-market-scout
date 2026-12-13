@@ -7,6 +7,7 @@ export type Pending = Schemas['PendingResponse']
 export type Resume = Schemas['ResumeRequest']
 export type SearchPlan = Schemas['SearchPlan']
 export type MarketReport = Schemas['MarketReport']
+export type DemoReport = Schemas['DemoReportSummary']
 export type Analysis = Schemas['AnalysisResponse']
 export type ReportStatus = Schemas['ReportStatus']
 type HealthMode = paths['/health']['get']['responses'][200]['headers']['X-Scout-Mode']
@@ -64,7 +65,7 @@ async function request<T>(path: string, signal?: AbortSignal, body?: object): Pr
     const result = await response.json() as T
     if (path === '/health') {
       const mode = response.headers.get('X-Scout-Mode')
-      return { ...result, mode: mode === 'read-only' || mode === 'research' || mode === 'saved-reports' ? mode : undefined }
+      return { ...result, mode: mode === 'public-demo' || mode === 'read-only' || mode === 'research' || mode === 'saved-reports' ? mode : undefined }
     }
     return result
   } catch (error) {
@@ -83,6 +84,8 @@ async function request<T>(path: string, signal?: AbortSignal, body?: object): Pr
 
 export const api = {
   health: (signal?: AbortSignal) => request<Health>('/health', signal),
+  demoReports: (signal?: AbortSignal) => request<DemoReport[]>('/demo/reports', signal),
+  specification: `${base}/openapi.json`,
   start: (body: HiringRequest) => request<Run>('/runs', undefined, body),
   run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, signal),
   pending: (id: string, signal?: AbortSignal) => request<Pending>(`/runs/${encodeURIComponent(id)}/pending`, signal),
@@ -98,6 +101,7 @@ export const api = {
 
 export const keys = {
   health: ['health'] as const,
+  demoReports: ['demo-reports'] as const,
   run: (id: string) => ['run', id] as const,
   pending: (id: string, interactionId?: string) => ['pending', id, interactionId] as const,
   analysis: (id: string) => ['analysis', id] as const,

@@ -64,7 +64,7 @@ export function App() {
         <div className="health" role="status">
           <span className={`health-dot ${health.isError ? 'offline' : connected ? 'online' : ''}`} />
           <span>{status}</span>
-          {health.data?.mode === 'read-only' && <span className="health-mode">Read-only</span>}
+          {(health.data?.mode === 'read-only' || health.data?.mode === 'public-demo') && <span className="health-mode">Read-only</span>}
           {health.isError && <button type="button" className="text-button" onClick={() => void health.refetch()}>Retry</button>}
         </div>
       </div>

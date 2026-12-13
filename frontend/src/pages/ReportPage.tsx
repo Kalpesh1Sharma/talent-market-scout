@@ -10,6 +10,7 @@ import { Button, date, label, Loading, Modal, Notice, useSingleFlight } from '..
 import { isRunId, rememberReport } from '../history'
 import { geography } from './Interactions'
 import { Compensation, Demand, Evidence, Overview, Recommendations, Skills } from './ReportSections'
+import { useDemoReports } from './DemoReports'
 
 const sections = [
   ['overview', 'Overview'], ['demand', 'Hiring demand'], ['compensation', 'Compensation'],
@@ -23,6 +24,9 @@ export function ReportPage() {
 }
 
 function ReportView({ id }: { id: string }) {
+  const health = useHealth()
+  const publicDemo = health.data?.mode === 'public-demo'
+  const catalog = useDemoReports(publicDemo)
   const [params, setParams] = useSearchParams()
   const { hash } = useLocation()
   const versionParam = params.get('version')
@@ -57,10 +61,16 @@ function ReportView({ id }: { id: string }) {
     <Link className="inline-link" to="/reports">Open another report<ArrowRight size={16} /></Link>
   </div>
   const newest = Math.max(latest.data?.version ?? 1, report.version)
+  const versions = publicDemo || health.isPending
+    ? catalog.data?.find((item) => item.run_id === report.run_id)?.versions ?? [report.version]
+    : Array.from({ length: newest }, (_, index) => newest - index)
   const changeVersion = (next?: number) => setParams(next === undefined ? {} : { version: String(next) })
 
   return <article className="market-report">
-    <ReportHeader report={report} latest={newest} version={version} onVersion={changeVersion} />
+    <ReportHeader report={report} latest={newest} versions={versions} version={version} onVersion={changeVersion} />
+    {publicDemo && <Notice title="Saved demonstration report">
+      This brief was prepared in advance.{report.analysis.quality.provenance.mock ? ' It contains synthetic evidence.' : ''}
+    </Notice>}
     {requested.isError && <Notice danger>{requested.error.message} The last loaded version is still displayed.</Notice>}
     <nav className="report-nav" aria-label="Report sections">
       {sections.map(([anchor, name]) => <a aria-current={hash === `#${anchor}` ? 'location' : undefined} key={anchor} href={`#${anchor}`}>{name}</a>)}
@@ -74,9 +84,10 @@ function ReportView({ id }: { id: string }) {
   </article>
 }
 
-function ReportHeader({ report, latest, version, onVersion }: {
+function ReportHeader({ report, latest, versions, version, onVersion }: {
   report: MarketReport
   latest: number
+  versions: number[]
   version?: number
   onVersion: (version?: number) => void
 }) {
@@ -118,7 +129,7 @@ function ReportHeader({ report, latest, version, onVersion }: {
           <label htmlFor="report-version">Report version</label>
           <select id="report-version" value={version ?? 'latest'} onChange={(event) => onVersion(event.target.value === 'latest' ? undefined : Number(event.target.value))}>
             <option value="latest">Latest · V{latest}</option>
-            {Array.from({ length: latest }, (_, index) => latest - index).map((item) => <option key={item} value={item}>Version {item}</option>)}
+            {versions.map((item) => <option key={item} value={item}>Version {item}</option>)}
           </select>
         </div>
         <div className="download-links">
@@ -156,7 +167,7 @@ function Regenerate({ id, hasFailed, onLatest }: { id: string, hasFailed: boolea
     ? 'Regeneration is already in progress or couldn’t publish a validated version. Refresh the report to check the latest version.'
     : regenerate.error?.message ?? (invalid ? 'Scout did not publish a new report. The previous version is still available.' : undefined)
   const published = regenerate.data?.report_status === 'ready' ? regenerate.data.report_version : undefined
-  if (health.data?.mode === 'read-only') return null
+  if (health.isPending || health.data?.mode === 'read-only' || health.data?.mode === 'public-demo') return null
 
   return <>
     <Modal open={open} onOpenChange={setOpen} title="Regenerate report"
