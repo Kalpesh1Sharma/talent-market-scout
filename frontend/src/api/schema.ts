@@ -737,7 +737,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "gemini" | "groq";
+            provider: "gemini" | "groq" | "sandbox";
             outcome: components["schemas"]["ModelOutcome"];
             /** Http Status */
             http_status?: number | null;
@@ -874,7 +874,7 @@ export interface components {
          * ReportSource
          * @enum {string}
          */
-        ReportSource: "model_selection" | "deterministic_fallback";
+        ReportSource: "model_selection" | "deterministic_fallback" | "deterministic_sandbox";
         /**
          * ReportStatus
          * @enum {string}
@@ -1155,7 +1155,7 @@ export interface operations {
             200: {
                 headers: {
                     /** @description Capabilities of this Scout installation. */
-                    "X-Scout-Mode"?: "public-demo" | "read-only" | "research" | "saved-reports";
+                    "X-Scout-Mode"?: "public-sandbox" | "public-demo" | "read-only" | "research" | "saved-reports";
                     [name: string]: unknown;
                 };
                 content: {

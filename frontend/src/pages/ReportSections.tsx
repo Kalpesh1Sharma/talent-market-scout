@@ -219,7 +219,7 @@ export function Evidence({ report }: { report: MarketReport }) {
           <div><dt>Current possible duplicates</dt><dd>{number(quality.possible_duplicates)}</dd></div>
           <div><dt>Historical possible duplicates</dt><dd>{quality.historical_possible_duplicates == null ? 'Unavailable' : number(quality.historical_possible_duplicates)}</dd></div>
           <div><dt>Current analysis duplicate findings</dt><dd>{number(quality.analysis_duplicate_pairs ?? 0)} pairs · {number(quality.analysis_confirmed_duplicate_postings ?? 0)} confirmed duplicate postings</dd></div>
-          <div><dt>Report generation</dt><dd>{report.source === 'deterministic_fallback' ? 'Deterministic fallback' : 'Model-selected evidence'}</dd></div>
+          <div><dt>Report generation</dt><dd>{label({ deterministic_fallback: 'deterministic_fallback', deterministic_sandbox: 'deterministic_sandbox', model_selection: 'model_selected_evidence' }[report.source])}</dd></div>
           {notes.collection_failure && <div><dt>Collection failure</dt><dd>{label(notes.collection_failure.code)}</dd></div>}
         </dl>
         {!!limitations.length && <ul className="text-list">{limitations.map((text) => <li key={text}>{text}</li>)}</ul>}

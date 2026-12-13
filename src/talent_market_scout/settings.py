@@ -1,14 +1,25 @@
+import os
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import AliasChoices, Field, PositiveInt, SecretStr, StringConstraints, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, Field, PositiveInt, SecretStr, StringConstraints, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 TimeoutSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
-class Settings(BaseSettings):
+class PublicSettings(BaseModel):
+    scout_public_demo: bool = False
+    scout_public_sandbox: bool = False
+    scout_demo_report_dir: Path | None = None
+
+    @classmethod
+    def from_process(cls) -> "PublicSettings":
+        return cls(**{name: value for name in cls.model_fields if (value := os.getenv(name.upper()))})
+
+
+class Settings(BaseSettings, PublicSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8-sig",
@@ -39,8 +50,6 @@ class Settings(BaseSettings):
 
     scout_enable_live: bool = False
     scout_read_only: bool = False
-    scout_public_demo: bool = False
-    scout_demo_report_dir: Path | None = None
     scout_db_path: Path = Path(".scout/checkpoints.sqlite3")
     scout_budget_path: Path = Path(".scout/adzuna-budget.sqlite3")
     scout_require_approval: bool = False

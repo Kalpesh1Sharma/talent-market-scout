@@ -17,7 +17,7 @@ from talent_market_scout.scope import ScopeValidationError
 from talent_market_scout.settings import Settings
 from talent_market_scout.state import DiagnosticCategory, FailureCode, ModelAttempt, ModelDiagnostic, ModelOutcome
 
-ModelName = Literal["gemini", "groq"]
+ModelName = Literal["gemini", "groq", "sandbox"]
 Operation = Literal["assessment", "planning", "select_tool", "skills", "report"]
 T = TypeVar("T")
 Structured = TypeVar("Structured", bound=BaseModel)

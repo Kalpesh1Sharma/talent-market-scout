@@ -12,9 +12,11 @@ export type Analysis = Schemas['AnalysisResponse']
 export type ReportStatus = Schemas['ReportStatus']
 type HealthMode = paths['/health']['get']['responses'][200]['headers']['X-Scout-Mode']
 export type Health = Schemas['HealthResponse'] & { mode?: HealthMode }
+export const isPublicMode = (mode?: HealthMode) => mode === 'public-demo' || mode === 'public-sandbox'
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? '/api' : '')).replace(/\/$/, '')
-const reportPath = (id: string) => `/runs/${encodeURIComponent(id)}/report`
+const runPath = (id: string, sandbox = false) => `${sandbox ? '/sandbox' : ''}/runs/${encodeURIComponent(id)}`
+const reportPath = (id: string, sandbox = false) => `${runPath(id, sandbox)}/report`
 const messages = new Map([
   ['This run is awaiting clarification.', 'Answer the outstanding questions to continue this research.'],
   ['This run is awaiting plan approval.', 'Review and approve the search plan before collection can begin.'],
@@ -35,13 +37,13 @@ export class ApiError extends Error {
   }
 }
 
-async function responseError(response: Response) {
+async function responseError(response: Response, sandbox: boolean) {
   const body = await response.json().catch(() => null) as { detail?: unknown } | null
   const detail = body?.detail
   const fields = Array.isArray(detail)
     ? detail.flatMap((item) => Array.isArray(item?.loc) ? [item.loc.slice(1).join('.')] : [])
     : []
-  const known = typeof detail === 'string' ? messages.get(detail) : undefined
+  const known = typeof detail === 'string' ? messages.get(detail) ?? (sandbox ? detail : undefined) : undefined
   const processing = detail === 'Market analysis is still processing.' || detail === 'Collection is still processing.'
   const fallback: Record<number, string> = {
     403: 'This Scout installation is read-only. You can open and export saved reports.',
@@ -55,17 +57,18 @@ async function responseError(response: Response) {
 }
 
 async function request<T>(path: string, signal?: AbortSignal, body?: object): Promise<T> {
-  const timeout = AbortSignal.timeout(body ? 900_000 : 20_000)
+  const sandbox = path.startsWith('/sandbox/')
+  const timeout = AbortSignal.timeout(body && !sandbox ? 900_000 : 20_000)
   try {
     const response = await fetch(`${base}${path}`, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     })
-    if (!response.ok) throw await responseError(response)
+    if (!response.ok) throw await responseError(response, sandbox)
     const result = await response.json() as T
     if (path === '/health') {
       const mode = response.headers.get('X-Scout-Mode')
-      return { ...result, mode: mode === 'public-demo' || mode === 'read-only' || mode === 'research' || mode === 'saved-reports' ? mode : undefined }
+      return { ...result, mode: mode === 'public-sandbox' || mode === 'public-demo' || mode === 'read-only' || mode === 'research' || mode === 'saved-reports' ? mode : undefined }
     }
     return result
   } catch (error) {
@@ -82,28 +85,40 @@ async function request<T>(path: string, signal?: AbortSignal, body?: object): Pr
   }
 }
 
+function runApi(sandbox: boolean) {
+  return {
+    run: (id: string, signal?: AbortSignal) => request<Run>(runPath(id, sandbox), signal),
+    pending: (id: string, signal?: AbortSignal) => request<Pending>(`${runPath(id, sandbox)}/pending`, signal),
+    resume: (id: string, body: Resume) => request<Run>(`${runPath(id, sandbox)}/resume`, undefined, body),
+    report: (id: string, version: number | undefined, signal?: AbortSignal) =>
+      request<MarketReport>(`${reportPath(id, sandbox)}${version ? `?version=${version}` : ''}`, signal),
+    download: (id: string, version: number, format: 'json' | 'markdown') =>
+      `${base}${reportPath(id, sandbox)}?format=${format}&download=true&version=${version}`,
+  }
+}
+
 export const api = {
+  ...runApi(false),
   health: (signal?: AbortSignal) => request<Health>('/health', signal),
   demoReports: (signal?: AbortSignal) => request<DemoReport[]>('/demo/reports', signal),
   publicContract: `${base}/api-contract`,
   start: (body: HiringRequest) => request<Run>('/runs', undefined, body),
-  run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, signal),
-  pending: (id: string, signal?: AbortSignal) => request<Pending>(`/runs/${encodeURIComponent(id)}/pending`, signal),
-  resume: (id: string, body: Resume) => request<Run>(`/runs/${encodeURIComponent(id)}/resume`, undefined, body),
   analysis: (id: string, signal?: AbortSignal) => request<Analysis>(`/runs/${encodeURIComponent(id)}/analysis`, signal),
-  report: (id: string, version: number | undefined, signal?: AbortSignal) =>
-    request<MarketReport>(`${reportPath(id)}${version ? `?version=${version}` : ''}`, signal),
   regenerate: (id: string, retryFailedSkills: boolean) =>
     request<Analysis>(`${reportPath(id)}/regenerate`, undefined, { retry_failed_skills: retryFailedSkills }),
-  download: (id: string, version: number, format: 'json' | 'markdown') =>
-    `${base}${reportPath(id)}?format=${format}&download=true&version=${version}`,
+}
+
+export const sandboxApi = {
+  ...runApi(true),
+  session: (reset: boolean) => request<{ run_id: string | null; expires_in_seconds: number }>('/sandbox/session', undefined, { reset }),
+  start: (role: string, location: string) => request<Run>('/sandbox/runs', undefined, { role, location }),
 }
 
 export const keys = {
   health: ['health'] as const,
   demoReports: ['demo-reports'] as const,
-  run: (id: string) => ['run', id] as const,
-  pending: (id: string, interactionId?: string) => ['pending', id, interactionId] as const,
+  run: (id: string, sandbox = false) => [sandbox ? 'sandbox-run' : 'run', id] as const,
+  pending: (id: string, interactionId?: string, sandbox = false) => [sandbox ? 'sandbox-pending' : 'pending', id, interactionId] as const,
   analysis: (id: string) => ['analysis', id] as const,
-  report: (id: string, version?: number) => ['report', id, version ?? 'latest'] as const,
+  report: (id: string, version?: number, sandbox = false) => [sandbox ? 'sandbox-report' : 'report', id, version ?? 'latest'] as const,
 }

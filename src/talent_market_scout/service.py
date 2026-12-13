@@ -1,11 +1,12 @@
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command, StateSnapshot
@@ -102,6 +103,26 @@ def _checkpoint_serializer() -> JsonPlusSerializer:
     return JsonPlusSerializer(allowed_msgpack_modules=allowed)
 
 
+def _require_report(values: ScoutState, *, include_empty: bool) -> None:
+    status = values.get("report_status")
+    if status is ReportStatus.READY or (include_empty and status is ReportStatus.NO_EVIDENCE):
+        return
+    if status is not None:
+        message = {
+            ReportStatus.PROCESSING: "Market analysis is still processing.",
+            ReportStatus.NO_EVIDENCE: "This run has no retained posting evidence for a report.",
+            ReportStatus.FAILED: "Market report validation failed.",
+        }[status]
+        raise ResumeConflictError(message)
+    messages = {
+        RunStatus.RUNNING: "Collection is still processing.",
+        RunStatus.CANCELLED: "This run was cancelled.",
+        RunStatus.AWAITING_CLARIFICATION: "This run is awaiting clarification.",
+        RunStatus.AWAITING_APPROVAL: "This run is awaiting plan approval.",
+    }
+    raise ResumeConflictError(messages.get(values["run"].status, "No report is available for this run."))
+
+
 class ReportService:
     """Read run evidence without opening a writable collection connection."""
 
@@ -162,26 +183,6 @@ class ReportService:
         return await self._read(self.settings.scout_reports_db_path, run_id) or await self._source(run_id)
 
     @staticmethod
-    def _availability(values: ScoutState, *, include_empty: bool) -> None:
-        status = values.get("report_status")
-        if status is ReportStatus.READY or (include_empty and status is ReportStatus.NO_EVIDENCE):
-            return
-        if status is not None:
-            message = {
-                ReportStatus.PROCESSING: "Market analysis is still processing.",
-                ReportStatus.NO_EVIDENCE: "This run has no retained posting evidence for a report.",
-                ReportStatus.FAILED: "Market report validation failed.",
-            }[status]
-            raise ResumeConflictError(message)
-        messages = {
-            RunStatus.RUNNING: "Collection is still processing.",
-            RunStatus.CANCELLED: "This run was cancelled.",
-            RunStatus.AWAITING_CLARIFICATION: "This run is awaiting clarification.",
-            RunStatus.AWAITING_APPROVAL: "This run is awaiting plan approval.",
-        }
-        raise ResumeConflictError(messages.get(values["run"].status, "No report is available for this run."))
-
-    @staticmethod
     def _view(run_id: UUID, values: ScoutState) -> AnalysisResponse:
         analysis = values.get("analysis")
         brief = values.get("brief")
@@ -196,12 +197,12 @@ class ReportService:
 
     async def analysis(self, run_id: UUID) -> AnalysisResponse:
         values = await self._current(run_id)
-        self._availability(values, include_empty=True)
+        _require_report(values, include_empty=True)
         return self._view(run_id, values)
 
     async def report(self, run_id: UUID, version: int | None = None) -> MarketReport:
         values = await self._current(run_id, version)
-        self._availability(values, include_empty=False)
+        _require_report(values, include_empty=False)
         return values["brief"]
 
     def _output_path(self) -> Path:
@@ -224,9 +225,9 @@ class ReportService:
     async def analyze_saved(self, run_id: UUID, options: AnalysisRequest) -> AnalysisResponse:
         source = await self._source(run_id)
         if source.get("report_status") is ReportStatus.PROCESSING:
-            self._availability(source, include_empty=False)
+            _require_report(source, include_empty=False)
         if not can_analyze(source):
-            self._availability(source, include_empty=False)
+            _require_report(source, include_empty=False)
             raise ResumeConflictError("This run has no eligible collection to analyze.")
         path = self._output_path()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -260,7 +261,7 @@ class ReportService:
         await claims.initialize()
         async with claims.claim(str(run_id)), sqlite_connection(path) as db:
             current = await self._current(run_id)
-            self._availability(current, include_empty=False)
+            _require_report(current, include_empty=False)
             previous = current["brief"]
             saver = AsyncSqliteSaver(db, serde=_checkpoint_serializer())
             await saver.setup()
@@ -299,14 +300,21 @@ class ReportService:
 
 
 class ScoutService:
-    def __init__(self, workflow: ScoutWorkflow, saver: AsyncSqliteSaver, claims: RunClaims):
+    def __init__(
+        self, workflow: ScoutWorkflow, saver: BaseCheckpointSaver,
+        claim: Callable[[str], AbstractAsyncContextManager[None]], *, recursion_limit: int = 64,
+    ):
         self.workflow = workflow
         self.graph = workflow.compile(saver)
-        self.claims = claims
+        self.claim = claim
+        self.recursion_limit = recursion_limit
 
     @staticmethod
     def config(run_id: UUID) -> RunnableConfig:
         return {"configurable": {"thread_id": str(run_id)}, "recursion_limit": 64}
+
+    def _run_config(self, run_id: UUID) -> RunnableConfig:
+        return self.config(run_id) | {"recursion_limit": self.recursion_limit}
 
     async def _snapshot(self, run_id: UUID) -> StateSnapshot:
         snapshot = await self.graph.aget_state(self.config(run_id))
@@ -343,8 +351,8 @@ class ScoutService:
             "request": request,
             "run": RunMetadata(run_id=str(run_id), started_at=self.workflow.clock()),
         }
-        async with self.claims.claim(str(run_id)):
-            await self.graph.ainvoke(initial, self.config(run_id), durability="sync")
+        async with self.claim(str(run_id)):
+            await self.graph.ainvoke(initial, self._run_config(run_id), durability="sync")
             return self._view(run_id, await self._snapshot(run_id))
 
     async def status(self, run_id: UUID) -> RunResponse:
@@ -357,7 +365,7 @@ class ScoutService:
         return pending
 
     async def resume(self, run_id: UUID, request: ResumeRequest) -> RunResponse:
-        async with self.claims.claim(str(run_id)):
+        async with self.claim(str(run_id)):
             snapshot = await self._snapshot(run_id)
             pending = self._pending(snapshot)
             if pending is None or request.interaction_id != pending.interaction_id:
@@ -378,7 +386,7 @@ class ScoutService:
                     raise InvalidResumeError("The proposed edits violate the scope or search limits.") from error
             await self.graph.ainvoke(
                 Command(resume={pending.interaction_id: reply.model_dump(mode="json")}),
-                self.config(run_id), durability="sync",
+                self._run_config(run_id), durability="sync",
             )
             return self._view(run_id, await self._snapshot(run_id))
 
@@ -387,6 +395,14 @@ class ScoutService:
         return PostingsResponse(
             run_id=run_id, collection=values.get("collection", CollectionStats()), postings=values.get("postings", []),
         )
+
+    async def report(self, run_id: UUID, version: int | None = None) -> MarketReport:
+        values = (await self._snapshot(run_id)).values
+        _require_report(values, include_empty=False)
+        report = values["brief"]
+        if version is not None and report.version != version:
+            raise RunNotFoundError("Report version not found.")
+        return report
 
 
 @asynccontextmanager
@@ -401,4 +417,4 @@ async def open_scout_service(
     async with sqlite_connection(path) as db:
         saver = AsyncSqliteSaver(db, serde=_checkpoint_serializer())
         await saver.setup()
-        yield ScoutService(ScoutWorkflow(settings, models, provider, clock), saver, claims)
+        yield ScoutService(ScoutWorkflow(settings, models, provider, clock), saver, claims.claim)

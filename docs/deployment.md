@@ -7,6 +7,7 @@ One service builds React with Node 24 and serves the compiled assets, same-origi
 | Setting | Public demo | Private workspace |
 | --- | --- | --- |
 | `SCOUT_PUBLIC_DEMO` | `true` in Docker and Render | `false` |
+| `SCOUT_PUBLIC_SANDBOX` | `true` in Docker and Render. Use `false` for catalogue-only mode. | `false` |
 | `SCOUT_READ_ONLY` | `true` in deployment configuration. Public demo enforces it independently. | `true` to browse saved evidence or `false` to permit writes |
 | `SCOUT_ENABLE_LIVE` | `false` | Enable only for authenticated and authorized research |
 | `SCOUT_ENABLE_ANALYSIS_MODELS` | `false` | Enable when private analysis requires configured models |
@@ -14,7 +15,7 @@ One service builds React with Node 24 and serves the compiled assets, same-origi
 | `PORT` | Render provides it. Docker defaults to `10000`. | Set for the host or container as needed |
 | Provider credentials | Omit all provider keys | Adzuna app ID and key plus a Gemini or Groq key for live research |
 
-Public demo initializes no provider client, report database connection, or LangGraph checkpointer. It rejects mutations before reading request bodies. The landing page and **Reports** show approved saved briefs and link to `/api-contract`, with a public-only schema at `/openapi.json`. JSON and Markdown downloads use the same approved data. Private mode provides interactive documentation at `/docs`.
+The public service starts without real providers or private storage. The read-only catalogue serves approved briefs. The sandbox uses its own temporary in-memory checkpointer and private mutations are rejected before body parsing. `/api-contract` links to the enabled public API schema at `/openapi.json`. Private Swagger remains at `/docs`. [Sandbox limits and verification](sandbox.md)
 
 Local read-only mode still serves local reports by UUID. Protect the workspace and API if those reports are private. Research history is stored in the browser.
 
@@ -53,7 +54,7 @@ foreach ($route in @('/runs', "/runs/$id/resume", "/runs/$id/analyze", "/runs/$i
 (Invoke-WebRequest -UseBasicParsing "$base/research/$id/report").StatusCode
 ```
 
-Expect `public-demo`, two catalogue entries with synthetic evidence, four HTTP 403 responses, HTTP 200 for the contract and both SPA routes. The API returns 404 for an unknown report. In [Reports](http://127.0.0.1:8080/reports), open both reports, check their synthetic notices and download both formats. The Data Analyst brief has versions 1 and 2. In the Mechanical Engineer brief, expand **Evidence → Requests and clarification** to see the fictional question and answer.
+Expect `public-sandbox`, two catalogue entries with synthetic evidence, four HTTP 403 responses, and HTTP 200 for the contract and both SPA routes. The API returns 404 for an unknown report. In [Reports](http://127.0.0.1:8080/reports), open both reports, check their synthetic notices and download both formats. The Data Analyst brief has versions 1 and 2. In the Mechanical Engineer brief, expand **Evidence → Requests and clarification** to see the fictional question and answer. Use the [sandbox walkthrough](sandbox.md#local-production-mode-verification) to check both interactive runs.
 
 To run the production SPA without Docker, use the existing Python environment from the [local setup](../README.md#run-locally). Run these commands from the repository root and repeat the smoke checks above.
 
@@ -63,7 +64,7 @@ $scoutRepo = $PWD.Path
 $scoutRuntime = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("scout-smoke-" + [guid]::NewGuid()))
 Push-Location $scoutRuntime.FullName
 try {
-    & "$scoutRepo\.venv\Scripts\python.exe" -c "from pathlib import Path; import sys; import uvicorn; from talent_market_scout.api import create_app; from talent_market_scout.settings import Settings; repo = Path(sys.argv[1]); config = Settings(_env_file=None, scout_public_demo=True, scout_enable_live=False, scout_enable_analysis_models=False, scout_demo_report_dir=repo/'demo'/'catalogue'); uvicorn.run(create_app(config, frontend_dist=repo/'frontend'/'dist'), host='127.0.0.1', port=8080, access_log=False)" $scoutRepo
+    & "$scoutRepo\.venv\Scripts\python.exe" -c "from pathlib import Path; import sys; import uvicorn; from talent_market_scout.api import create_app; from talent_market_scout.settings import Settings; repo = Path(sys.argv[1]); config = Settings(_env_file=None, scout_public_demo=True, scout_public_sandbox=True, scout_enable_live=False, scout_enable_analysis_models=False, scout_demo_report_dir=repo/'demo'/'catalogue'); uvicorn.run(create_app(config, frontend_dist=repo/'frontend'/'dist'), host='127.0.0.1', port=8080, access_log=False)" $scoutRepo
 } finally {
     Pop-Location
 }
@@ -99,14 +100,14 @@ For potential publication of genuine provider evidence, use the [submission chec
 
 1. When authorized to deploy, make the reviewed repository available to Render. Create a Blueprint using `render.yaml`, or create a Docker web service with the same settings.
 2. Verify the plan is Free before applying. The Blueprint selects the repository-root Dockerfile, `/health`, and manual deployments. Keep the public safety flags and omit provider keys and disks. [Blueprint reference](https://render.com/docs/blueprint-spec)
-3. Check `/health` for the `public-demo` header, open `/reports` to verify the two bundled synthetic examples, and follow the `/api-contract` link. Keep the image's `SCOUT_DEMO_REPORT_DIR` value to use the bundled examples. The process binds to Render’s supplied `PORT`. [Render ports](https://render.com/docs/web-services#port-binding) · [Health checks](https://render.com/docs/health-checks)
+3. Check `/health` for the `public-sandbox` header, open `/reports` to verify the two bundled synthetic examples, and follow the `/api-contract` link. Keep the image's `SCOUT_DEMO_REPORT_DIR` value to use the bundled examples. Repeat the two interactive scenarios from the landing page. `SCOUT_PUBLIC_SANDBOX=false` restores catalogue-only mode. The process binds to Render’s supplied `PORT`. [Render ports](https://render.com/docs/web-services#port-binding) · [Health checks](https://render.com/docs/health-checks)
 4. To replace the bundled examples with a separately approved dataset, upload the exact reviewed JSON files and manifest through **Environment → Secret Files** within Render’s combined 1 MB limit. Set `SCOUT_DEMO_REPORT_DIR=/etc/secrets` and redeploy. Scout runs as a non-root user in group 1000 so it can read Render’s runtime secret files. The loader reads only the manifest and named files. [Render secret files](https://render.com/docs/configure-environment-variables#secret-files) · [Docker secrets](https://render.com/docs/docker-secrets#accessing-secret-files-at-runtime)
 
-Free services can spin down after 15 idle minutes and take around a minute to start again. Free services have ephemeral filesystems and cannot attach a persistent disk. Scout rebuilds its in-memory catalogue from the seed files at startup. Browser-local history is independent of server restarts. [Render free service limits](https://render.com/docs/free)
+Free services can spin down after 15 idle minutes and take around a minute to start again. Scout rebuilds the catalogue from the seed files at startup. Temporary sandbox sessions disappear at restart. Browser-local private research history is independent of server restarts. [Render free service limits](https://render.com/docs/free)
 
 ### Private live hosting
 
-Use a separate deployment with `SCOUT_PUBLIC_DEMO=false` and `SCOUT_READ_ONLY=false`. Keep credentials in server-side runtime configuration. Require authentication and authorization at a gateway that protects every API route and report download. Limit request bodies and traffic at that gateway and retain the application-level provider budget. Set `SCOUT_REQUIRE_APPROVAL=true` to pause before jobs collection. Use persistent storage and backups for the checkpoints, report database, and budget ledger. Docker defaults those paths to `/var/lib/scout`, which requires a writable persistent mount for UID 10001 in private mode. Keep local SQLite files and their companion files together. Hosted replicas need a durable shared state and quota design.
+Use a separate deployment with `SCOUT_PUBLIC_DEMO=false`, `SCOUT_PUBLIC_SANDBOX=false` and `SCOUT_READ_ONLY=false`. Keep credentials in server-side runtime configuration. Require authentication and authorization at a gateway that protects every API route and report download. Limit request bodies and traffic at that gateway and retain the application-level provider budget. Set `SCOUT_REQUIRE_APPROVAL=true` to pause before jobs collection. Use persistent storage and backups for the checkpoints, report database, and budget ledger. Docker defaults those paths to `/var/lib/scout`, which requires a writable persistent mount for UID 10001 in private mode. Keep local SQLite files and their companion files together. Hosted replicas need a durable shared state and quota design.
 
 ## Security review and troubleshooting
 
@@ -121,7 +122,8 @@ Use a separate deployment with `SCOUT_PUBLIC_DEMO=false` and `SCOUT_READ_ONLY=fa
 
 The local review compared tracked files and reachable Git blobs against common credential patterns and current provider credential values without printing them. It found no matches or tracked runtime databases, `.env`, or assessment PDFs. This targeted check leaves obfuscated secrets and a full dependency vulnerability inventory outside scope. Both dependency sets use lockfiles. Container request access logs are disabled to avoid logging report query strings.
 
-- **Catalogue empty** — Check `X-Scout-Mode` and the configured directory setting. Leaving the directory unset intentionally starts without reports.
+- **Catalogue empty** — Check `X-Scout-Mode` and the configured directory setting. Leaving the directory unset outside the Docker image intentionally starts without reports.
+- **Sandbox unavailable** — Check that both public flags are set and that the session cookie is accepted on the same host. A restarted service or expired session requires a fresh demo.
 - **Startup rejects an entry** — Check paths, read permissions for the non-root user, exact bytes and hashes, JSON structure, and removal of per-posting traces.
 - **Render cannot detect a port** — Ensure the service uses the image command, listens on `0.0.0.0:$PORT`, and checks `/health`.
 - **A report returns 404** — Confirm the selected version is in the approved manifest. If the SPA itself is absent, build frontend assets before starting the app.

@@ -62,6 +62,10 @@ h3 { font-size: 15px; }
 .break-word { overflow-wrap: anywhere; }
 .inline-link, .text-button { color: #244f68; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .inline-link svg { display: inline; vertical-align: middle; margin-inline-start: 2px; }
+.public-entry-paths { display: grid; gap: 1.1rem; margin-block: 1.6rem 1.3rem; }
+.public-entry-paths section { border-top: 1px solid currentColor; padding-block-start: .9rem; }
+.public-entry-paths h2 { margin: 0; }
+.public-entry-paths p { max-width: 48ch; margin-block: .4rem .8rem; }
 .text-button { background: none; border: 0; padding: 2px 0; }
 .skip-link { position: fixed; z-index: 20; top: 8px; left: 8px; padding: 8px 16px; background: var(--white); transform: translateY(-160%); }
 .skip-link:focus { transform: none; }

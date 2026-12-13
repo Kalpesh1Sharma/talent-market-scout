@@ -270,10 +270,17 @@ def build_report(state: ScoutState, draft: ReportDraft, source: ReportSource) ->
         summary_limit = "A provider failure limited the sample."
     elif band is None:
         summary_limit = "Comparable compensation evidence was too limited for a salary recommendation."
+    summary = [metrics[key].statement for key in draft.summary_metrics]
+    if source is ReportSource.DETERMINISTIC_SANDBOX:
+        sandbox_label = "Synthetic demonstration. All postings and pay evidence are fictional. No live provider calls."
+        summary.insert(0, sandbox_label)
+        limitations.append(sandbox_label)
+    else:
+        summary.append(summary_limit)
     return MarketReport(
         run_id=run.run_id, generated_at=state["report_created_at"], version=state.get("report_version", 1),
         source=source, search_plan=plan,
-        executive_summary=[*[metrics[key].statement for key in draft.summary_metrics], summary_limit],
+        executive_summary=summary,
         insights=[metrics[key] for key in draft.insight_metrics], analysis=analysis,
         recommended_title=title, recommended_title_reason=title_reason,
         salary_recommendation=band, salary_recommendation_reason=band_reason,

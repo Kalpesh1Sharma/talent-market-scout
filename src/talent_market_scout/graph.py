@@ -78,16 +78,6 @@ def _json(value: object) -> str:
     return json.dumps(value, default=encode)
 
 
-def _explain_plan(plan: SearchPlan) -> SearchPlan:
-    days = (plan.date_range.end - plan.date_range.start).days + 1
-    return plan.model_copy(update={"rationale": (
-        f"Search Adzuna using {len(plan.title_variants)} scoped title queries across a {days}-day window "
-        f"and aim for {plan.target_posting_count} relevant postings. Use the role and close title variants "
-        "to improve coverage within the resolved market and explicit preferences. "
-        "Bound pagination and avoid repeated queries to conserve API requests."
-    )})
-
-
 class ScoutWorkflow:
     def __init__(
         self,
@@ -100,6 +90,22 @@ class ScoutWorkflow:
         self.models = models
         self.provider = provider
         self.clock = clock
+
+    def _explain_plan(self, plan: SearchPlan) -> SearchPlan:
+        days = (plan.date_range.end - plan.date_range.start).days + 1
+        if self.settings.scout_public_sandbox:
+            rationale = (
+                f"Search the fictional fixtures for {plan.primary_role or plan.title_variants[0]} across a {days}-day window. "
+                f"Scout will retain relevant unique postings within a fixed target of {plan.target_posting_count}."
+            )
+        else:
+            rationale = (
+                f"Search Adzuna using {len(plan.title_variants)} scoped title queries across a {days}-day window "
+                f"and aim for {plan.target_posting_count} relevant postings. Use the role and close title variants "
+                "to improve coverage within the resolved market and explicit preferences. "
+                "Bound pagination and avoid repeated queries to conserve API requests."
+            )
+        return plan.model_copy(update={"rationale": rationale})
 
     def compile(self, checkpointer: BaseCheckpointSaver):
         graph = StateGraph(ScoutState)
@@ -289,7 +295,7 @@ class ScoutWorkflow:
             planning_outcome = PlanningOutcome.DETERMINISTIC_FALLBACK
             warnings.append("Deterministic planning fallback used the validated primary role alone.")
         else:
-            plan = _explain_plan(primary_plan.model_copy(update={"title_variants": accepted.titles}))
+            plan = self._explain_plan(primary_plan.model_copy(update={"title_variants": accepted.titles}))
             planning_outcome = (
                 PlanningOutcome.PARTIAL_VARIANT_ACCEPTANCE if accepted.diagnostics else PlanningOutcome.MODEL_PLAN
             )
@@ -342,7 +348,7 @@ class ScoutWorkflow:
         assumptions = list(state.get("assumptions", []))
         if request.preferences.seniority is None and seniority(request.role) is None:
             assumptions.append("No seniority filter was requested. Postings across seniority levels are in scope.")
-        plan = _explain_plan(SearchPlan(
+        plan = self._explain_plan(SearchPlan(
             primary_role=request.role, title_variants=[request.role], location=location,
             date_range=date_range, target_posting_count=self.settings.scout_target_postings,
             preferences=request.preferences, assumptions=assumptions,
@@ -356,7 +362,7 @@ class ScoutWorkflow:
 
     def edited_plan(self, state: ScoutState, reply: ApprovalReply) -> SearchPlan:
         assert reply.edits is not None
-        plan = _explain_plan(apply_plan_edits(state["original_plan"], reply.edits))
+        plan = self._explain_plan(apply_plan_edits(state["original_plan"], reply.edits))
         return validate_plan(
             plan, state["resolved_request"], state["resolved_location"], self.clock().date(), self.settings,
         )
@@ -477,7 +483,7 @@ class ScoutWorkflow:
         if expanded_days == current_days:
             return None
         dates = DateRange(start=plan.date_range.end - timedelta(days=expanded_days - 1), end=plan.date_range.end)
-        expanded = _explain_plan(plan.model_copy(update={"date_range": dates}))
+        expanded = self._explain_plan(plan.model_copy(update={"date_range": dates}))
         return PlanRevision(reason=f"Expand recency from {current_days} to {expanded_days} days.", plan=expanded)
 
     def route_collection(self, state: ScoutState) -> Literal["broaden_search", "collection_complete"]:

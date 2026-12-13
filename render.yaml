@@ -9,6 +9,8 @@ services:
     envVars:
       - key: SCOUT_PUBLIC_DEMO
         value: "true"
+      - key: SCOUT_PUBLIC_SANDBOX
+        value: "true"
       - key: SCOUT_READ_ONLY
         value: "true"
       - key: SCOUT_ENABLE_LIVE

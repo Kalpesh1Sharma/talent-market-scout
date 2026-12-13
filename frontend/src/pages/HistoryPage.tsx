@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useHealth } from '../api/health'
+import { isPublicMode } from '../api/client'
 import { SignalArt } from '../components/SignalArt'
 import { Button, date, label, PageIntro } from '../components/ui'
 import { isRunId, useHistory } from '../history'
@@ -22,7 +23,7 @@ export function HistoryPage({ reportsOnly = false }: { reportsOnly?: boolean }) 
     if (isRunId(id)) void navigate(`/research/${id}${reportsOnly ? '/report' : ''}`)
   }
 
-  if (reportsOnly && health.data?.mode === 'public-demo') {
+  if (reportsOnly && isPublicMode(health.data?.mode)) {
     return <div className="history-page">
       <PageIntro title="Reports" subtitle="Explore the market briefs available in this public demonstration." />
       <DemoReports />

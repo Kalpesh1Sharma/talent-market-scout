@@ -194,7 +194,7 @@ class ModelDiagnostic(DomainModel):
 
 class ModelAttempt(DomainModel):
     operation: Literal["assessment", "planning", "select_tool", "skills", "report"]
-    provider: Literal["gemini", "groq"]
+    provider: Literal["gemini", "groq", "sandbox"]
     outcome: ModelOutcome
     http_status: int | None = Field(default=None, ge=100, le=599)
     diagnostics: list[ModelDiagnostic] = Field(default_factory=list, max_length=6)
@@ -217,6 +217,7 @@ class ReportStatus(StrEnum):
 class ReportSource(StrEnum):
     MODEL_SELECTION = "model_selection"
     DETERMINISTIC_FALLBACK = "deterministic_fallback"
+    DETERMINISTIC_SANDBOX = "deterministic_sandbox"
 
 
 class ReportNotes(DomainModel):

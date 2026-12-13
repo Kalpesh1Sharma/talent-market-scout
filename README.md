@@ -4,19 +4,20 @@ Scout turns a hiring request into a market brief for recruiters and customer suc
 
 **[Live workspace](https://talent-market-scout-2jxx.onrender.com)** · [Local setup](#run-locally) · [Architecture write-up](docs/assessment-writeup.md) · [Interview guide](docs/interview-guide.md) · [Deployment](docs/deployment.md)
 
-The live workspace runs in read-only public-demo mode. Render's free service may take about a minute to wake up after idle time. The catalogue and public API contract described here are prepared for the next deployment. [Render free service limits](https://render.com/docs/free)
+The repository provides a read-only catalogue and an optional interactive sandbox that runs Scout's graph on fictional evidence. The sandbox is prepared for the next reviewed deployment. Render's free service may take about a minute to wake up after idle time. [Render free service limits](https://render.com/docs/free)
 
 ![Scout's Bangalore Data Analyst brief with a synthetic evidence notice, posting counts and report version controls](docs/screenshots/demo-bangalore.png)
 
-[View the synthetic catalogue screenshot](docs/screenshots/demo-catalogue.png) · [View the Texas brief on mobile](docs/screenshots/demo-texas.png)
+[Interactive sandbox and local verification](docs/sandbox.md) · [Synthetic catalogue](docs/screenshots/demo-catalogue.png) · [Texas brief on mobile](docs/screenshots/demo-texas.png)
 
 ## What Scout does
 
-- Resolves role and geography, then pauses only when clarification or configured plan approval is needed. Each reply continues the same durable run.
+- Resolves role and geography, then pauses only when clarification or plan approval is needed. Each reply continues the same thread. Private runs use durable checkpoints and sandbox runs use temporary in-memory checkpoints.
 - Uses a model to propose role variants and select the next authorized job-search tool call. Scout validates the scope, deduplicates postings and applies date, locality and explicit preference filters.
 - Computes demand and compensation in code, extracts skills in bounded model batches, and builds a validated report with counts, confidence, recommendations and caveats.
 - Publishes versioned JSON and Markdown from the same report model. Regeneration reuses saved postings and can retry only incomplete skill extraction.
 - Serves a credential-free public catalogue of fictional evidence. The Bangalore Data Analyst example has two editions and comparable compensation. The Mechanical Engineer example illustrates a clarification and limited compensation evidence. Every public example is synthetic and has no standing as genuine market research or as a genuine assessment run.
+- Offers interactive Bangalore and Texas scenarios through the real graph with deterministic adapters and an isolated browser session. No live provider calls are made in the sandbox.
 
 ## Architecture
 
@@ -25,7 +26,9 @@ The live workspace runs in read-only public-demo mode. Render's free service may
 ```mermaid
 flowchart TD
     UI["React workspace"] --> API["FastAPI"]
-    API -->|Public demo| Catalogue["Approved catalogue · SHA-256 manifest"]
+    API -->|Public reports| Catalogue["Approved catalogue · SHA-256 manifest"]
+    API -->|Public sandbox| Session["Cookie-owned session · in-memory checkpoint"]
+    Session -->|Deterministic adapters| Init
     API -->|Private execution| Init["Initialize run"]
     Init --> Assess{"Assess request"}
     Assess -->|Ambiguous| Clarify["Clarification interrupt"]
@@ -37,7 +40,7 @@ flowchart TD
     Plan -->|Planning failure| Close
     Approve -->|Approve or valid edit| Fetch
     Approve -->|Cancel| Close
-    Fetch --> Adzuna["Adzuna · SQLite request ledger"]
+    Fetch --> Sources["Private: Adzuna · Sandbox: fictional fixtures"]
     Fetch --> Filter["Deduplicate and filter"]
     Filter --> Sufficient{"Enough retained postings?"}
     Sufficient -->|Sparse and eligible| Broaden["Broaden · at most twice"]
@@ -79,6 +82,8 @@ npm.cmd --prefix frontend run build
 
 ### Public demo with zero credentials
 
+To try the interactive workflow, follow the [isolated production-mode instructions](docs/sandbox.md#local-production-mode-verification). For a catalogue-only session, use the command below.
+
 Start the same production frontend and public API locally with an isolated working directory. This command uses the shipped manifest and bypasses the local dotenv.
 
 ```powershell
@@ -86,7 +91,7 @@ $scoutRepo = $PWD.Path
 $scoutRuntime = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("scout-demo-" + [guid]::NewGuid()))
 Push-Location $scoutRuntime.FullName
 try {
-    & "$scoutRepo\.venv\Scripts\python.exe" -c "from pathlib import Path; import sys, uvicorn; from talent_market_scout.api import create_app; from talent_market_scout.settings import Settings; repo = Path(sys.argv[1]); config = Settings(_env_file=None, scout_public_demo=True, scout_enable_live=False, scout_enable_analysis_models=False, scout_demo_report_dir=repo/'demo'/'catalogue'); uvicorn.run(create_app(config, frontend_dist=repo/'frontend'/'dist'), host='127.0.0.1', port=8000)" $scoutRepo
+    & "$scoutRepo\.venv\Scripts\python.exe" -c "from pathlib import Path; import sys, uvicorn; from talent_market_scout.api import create_app; from talent_market_scout.settings import Settings; repo = Path(sys.argv[1]); config = Settings(_env_file=None, scout_public_demo=True, scout_public_sandbox=False, scout_enable_live=False, scout_enable_analysis_models=False, scout_demo_report_dir=repo/'demo'/'catalogue'); uvicorn.run(create_app(config, frontend_dist=repo/'frontend'/'dist'), host='127.0.0.1', port=8000)" $scoutRepo
 } finally {
     Pop-Location
 }
@@ -106,7 +111,7 @@ Explicit settings override process variables, which override `.env`. [Configurat
 | --- | --- |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Server-side credentials for private collection |
 | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `GROQ_API_KEY`, `GEMINI_MODEL`, `GROQ_MODEL` | Model credentials and configured model names |
-| `SCOUT_PUBLIC_DEMO`, `SCOUT_READ_ONLY`, `SCOUT_DEMO_REPORT_DIR` | Public catalogue and write policies or local saved-report access. The Docker image defaults to the bundled catalogue. |
+| `SCOUT_PUBLIC_DEMO`, `SCOUT_PUBLIC_SANDBOX`, `SCOUT_READ_ONLY`, `SCOUT_DEMO_REPORT_DIR` | Public catalogue mode, optional temporary interactive sessions, and local saved-report access. The Docker image defaults to the bundled catalogue and sandbox. |
 | `SCOUT_ENABLE_LIVE`, `SCOUT_ENABLE_ANALYSIS_MODELS`, `SCOUT_REQUIRE_APPROVAL` | Live execution, analysis models for saved runs, and pre-collection review |
 | `SCOUT_DB_PATH`, `SCOUT_REPORTS_DB_PATH`, `SCOUT_BUDGET_PATH` | Separate SQLite paths for checkpoints, regenerated reports and quota |
 | `ADZUNA_*_BUDGET`, `ADZUNA_HISTORICAL_REQUESTS`, `ADZUNA_MAX_REQUESTS_PER_SEARCH` | Global and per-run budget, prior spend seed for a new ledger, and page cap |
@@ -116,12 +121,12 @@ Explicit settings override process variables, which override `.env`. [Configurat
 
 ## API
 
-- **Public** provides `GET /health`, `GET /demo/reports` and `GET /runs/{run_id}/report`. An approved report is accessible from the catalogue by its stable ID. Use `format=markdown` for Markdown and `download=true` for an attachment. The public `/api-contract` page links to the read-only `/openapi.json`. All mutations return HTTP 403 before body parsing.
+- **Public** provides `GET /health`, `GET /demo/reports` and `GET /runs/{run_id}/report`. Use `format=markdown` for Markdown and `download=true` for an attachment. Interactive mode adds cookie-owned `/sandbox` API routes. The public `/api-contract` page and `/openapi.json` describe the enabled routes. Private mutations return HTTP 403 before body parsing.
 - **Private** uses FastAPI Swagger on `/docs`. Start with `POST /runs`, inspect the thread via `GET /runs/{run_id}` or `/pending`, and submit its current interaction ID to `POST /runs/{run_id}/resume`. Read raw retained postings and computed analysis via `/postings` and `/analysis`. Use `POST /runs/{run_id}/analyze` for an eligible saved collection, or `POST /runs/{run_id}/report/regenerate` to create another version. [Request examples](docs/interview-guide.md#controlled-local-live-demonstration)
 
 ## Tests
 
-From the repository root after installation, run the checks below. Backend tests isolate dotenv and runtime paths, use mock providers and block external network connections. Browser tests intercept API calls.
+From the repository root after installation, run the checks below. Backend tests isolate dotenv and runtime paths, use mock providers and block external network connections. Playwright covers the private UI with mocked API calls and both public interactive scenarios against a credential-free production server.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -140,5 +145,5 @@ Build and run the Docker image locally with `docker build -t scout-demo:local .`
 
 - Coverage depends on Adzuna's geographic markets, snippets, date fields, quota and visible listings. A scoped sample cannot establish market-wide counts or historical growth. Missing and estimated salaries constrain comparable pay, and sparse locations may stay below threshold.
 - Interactive collection targets up to 200 postings. The skill stage partitions larger saved inputs and recovers incomplete batches. Broader markets need a larger authorized quota and an evaluation of coverage by provider and role.
-- Private hosting needs authenticated access, persistent storage and a coordinated quota ledger. SQLite serves the local single-host mode. The read-only public service serves the reviewed files in memory.
+- Private hosting needs authenticated access, persistent storage and a coordinated quota ledger. SQLite serves the local single-host mode. Public catalogue files are permanent across restarts. Interactive sandbox sessions expire after 15 minutes or a service restart.
 - Further work would focus on evidence coverage across sources, reproducible FX datasets, stronger duplicate validation, and throughput and batch quality evaluation. Genuine sample export publication remains gated on provider permissions. [Release checklist](docs/submission-checklist.md)

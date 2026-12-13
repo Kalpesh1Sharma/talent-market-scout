@@ -50,7 +50,7 @@ export function PlanDetails({ plan }: { plan: SearchPlan }) {
   </>
 }
 
-export function ClarificationForm({ interaction, busy, onReply }: { interaction: Clarification, busy: boolean, onReply: (reply: Reply) => void }) {
+export function ClarificationForm({ interaction, busy, onReply, allowOther = true }: { interaction: Clarification, busy: boolean, onReply: (reply: Reply) => void, allowOther?: boolean }) {
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [custom, setCustom] = useState<Record<string, boolean>>({})
   const [invalid, setInvalid] = useState<string[]>([])
@@ -82,7 +82,7 @@ export function ClarificationForm({ interaction, busy, onReply }: { interaction:
               setAnswers((current) => ({ ...current, [id]: choice }))
             }} />{choice}
           </label>)}
-          {!!choices.length && <label className="radio-option">
+          {allowOther && !!choices.length && <label className="radio-option">
             <input type="radio" name={`question-${index}`} checked={Boolean(custom[id])} onChange={() => {
               setCustom((current) => ({ ...current, [id]: true }))
               setAnswers((current) => ({ ...current, [id]: '' }))
@@ -100,7 +100,7 @@ export function ClarificationForm({ interaction, busy, onReply }: { interaction:
   </form>
 }
 
-export function ApprovalForm({ plan, busy, onReply }: { plan: SearchPlan, busy: boolean, onReply: (reply: Reply) => void }) {
+export function ApprovalForm({ plan, busy, onReply, allowEdits = true }: { plan: SearchPlan, busy: boolean, onReply: (reply: Reply) => void, allowEdits?: boolean }) {
   const [editing, setEditing] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [error, setError] = useState('')
@@ -133,7 +133,8 @@ export function ApprovalForm({ plan, busy, onReply }: { plan: SearchPlan, busy: 
   return <section className="checkpoint approval">
     <header className="checkpoint-heading">
       <h2>Review the proposed search</h2>
-      <p>Approving this plan starts collection. You can edit titles, dates and the posting target within the original scope.</p>
+      <p>{allowEdits ? 'Approving this plan starts collection. You can edit titles, dates and the posting target within the original scope.'
+        : 'Approve the fixed plan to collect fictional postings, or cancel the search.'}</p>
     </header>
     <div className="plan-sheet"><PlanDetails plan={plan} /></div>
     {editing && <form className="edit-plan" onSubmit={edit} noValidate>
@@ -152,7 +153,7 @@ export function ApprovalForm({ plan, busy, onReply }: { plan: SearchPlan, busy: 
     </form>}
     {!editing && !confirmCancel && <div className="checkpoint-actions">
       <Button disabled={busy} end={<ArrowRight size={17} />} onClick={() => onReply({ type: 'plan_approval', decision: 'approve' })}>Approve search</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => setEditing(true)}><PencilLine size={16} aria-hidden="true" />Edit plan</Button>
+      {allowEdits && <Button variant="secondary" disabled={busy} onClick={() => setEditing(true)}><PencilLine size={16} aria-hidden="true" />Edit plan</Button>}
       <Button variant="quiet" disabled={busy} onClick={() => setConfirmCancel(true)}>Cancel research</Button>
     </div>}
     {confirmCancel && <div className="checkpoint-actions">

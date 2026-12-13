@@ -39,6 +39,7 @@ ENV PATH=/opt/scout-venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SCOUT_PUBLIC_DEMO=true \
+    SCOUT_PUBLIC_SANDBOX=true \
     SCOUT_DEMO_REPORT_DIR=/app/demo/catalogue \
     SCOUT_READ_ONLY=true \
     SCOUT_ENABLE_LIVE=false \

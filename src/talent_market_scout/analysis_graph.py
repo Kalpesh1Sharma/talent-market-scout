@@ -172,6 +172,8 @@ class MarketWorkflow:
 
     def validate(self, state: ScoutState) -> dict:
         source = ReportSource.DETERMINISTIC_FALLBACK if state.get("report_warnings") else ReportSource.MODEL_SELECTION
+        if any(item.provider == "sandbox" for item in state.get("analysis_model_attempts", [])):
+            source = ReportSource.DETERMINISTIC_SANDBOX
         try:
             return {"brief": build_report(state, state["report_draft"], source)}
         except ValueError:
