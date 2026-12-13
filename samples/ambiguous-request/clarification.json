@@ -1,0 +1,77 @@
+{
+  "thread_id": "18ae9e69-2644-4868-ab7c-b6578e7ff298",
+  "pending": {
+    "interaction_id": "796d1d23f48e1605a282a882a2ef0be3",
+    "interaction": {
+      "type": "clarification",
+      "questions": [
+        {
+          "id": "q1-1",
+          "question": "Which engineering discipline should Scout research?",
+          "choices": [
+            "Mechanical Engineer"
+          ]
+        }
+      ],
+      "reason": "Engineering discipline changes the search. This demo has a mechanical engineering dataset.",
+      "request": {
+        "role": "Engineer",
+        "location": "Texas, USA",
+        "preferences": {
+          "seniority": null,
+          "work_arrangement": null,
+          "employment_type": null,
+          "required_skills": [],
+          "notes": null
+        },
+        "reporting_currency": "USD"
+      }
+    }
+  },
+  "resume": {
+    "interaction_id": "796d1d23f48e1605a282a882a2ef0be3",
+    "reply": {
+      "type": "clarification",
+      "answers": [
+        {
+          "question_id": "q1-1",
+          "answer": "Mechanical Engineer"
+        }
+      ]
+    }
+  },
+  "after_resume": {
+    "thread_id": "18ae9e69-2644-4868-ab7c-b6578e7ff298",
+    "resolved_request": {
+      "role": "Mechanical Engineer",
+      "location": "Texas, US",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "reporting_currency": "USD"
+    },
+    "clarification_history": [
+      {
+        "questions": [
+          {
+            "id": "q1-1",
+            "question": "Which engineering discipline should Scout research?",
+            "choices": [
+              "Mechanical Engineer"
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "question_id": "q1-1",
+            "answer": "Mechanical Engineer"
+          }
+        ]
+      }
+    ]
+  }
+}

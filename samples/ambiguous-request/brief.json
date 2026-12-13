@@ -1,0 +1,483 @@
+{
+  "run_id": "18ae9e69-2644-4868-ab7c-b6578e7ff298",
+  "generated_at": "2026-12-01T12:00:00Z",
+  "version": 1,
+  "source": "deterministic_sandbox",
+  "search_plan": {
+    "title_variants": [
+      "Mechanical Engineer"
+    ],
+    "location": {
+      "country": "us",
+      "locality": "Texas"
+    },
+    "date_range": {
+      "start": "2026-11-02",
+      "end": "2026-12-01"
+    },
+    "target_posting_count": 25,
+    "primary_role": "Mechanical Engineer",
+    "preferences": {
+      "seniority": null,
+      "work_arrangement": null,
+      "employment_type": null,
+      "required_skills": [],
+      "notes": null
+    },
+    "assumptions": [
+      "No seniority filter was requested. Postings across seniority levels are in scope."
+    ],
+    "rationale": "Search the fictional fixtures for Mechanical Engineer across a 30-day window. Scout will retain relevant unique postings within a fixed target of 25."
+  },
+  "executive_summary": [
+    "Synthetic demonstration. All postings and pay evidence are fictional. No live provider calls.",
+    "The scoped search retained 10 relevant unique postings.",
+    "SolidWorks appeared in 7 of 10 successfully analyzed postings (5 required and 2 preferred)."
+  ],
+  "insights": [
+    {
+      "statement": "The scoped search retained 10 relevant unique postings.",
+      "confidence": "medium",
+      "evidence_count": 10,
+      "posting_ids": [],
+      "metric_id": "demand.retained",
+      "denominator": 10
+    },
+    {
+      "statement": "SolidWorks appeared in 7 of 10 successfully analyzed postings (5 required and 2 preferred).",
+      "confidence": "medium",
+      "evidence_count": 7,
+      "posting_ids": [],
+      "metric_id": "skills.1",
+      "denominator": 10
+    },
+    {
+      "statement": "2 of 10 postings with usable dates fell in the last 7 UTC calendar days.",
+      "confidence": "low",
+      "evidence_count": 2,
+      "posting_ids": [],
+      "metric_id": "demand.recency_7",
+      "denominator": 10
+    },
+    {
+      "statement": "Arroyo Finch Mechanics accounted for 2 of 10 postings with a known employer.",
+      "confidence": "low",
+      "evidence_count": 2,
+      "posting_ids": [],
+      "metric_id": "demand.employer_concentration",
+      "denominator": 10
+    },
+    {
+      "statement": "1 postings disclosed salary and 0 supported normalization.",
+      "confidence": "low",
+      "evidence_count": 1,
+      "posting_ids": [],
+      "metric_id": "compensation.disclosed",
+      "denominator": 10
+    }
+  ],
+  "analysis": {
+    "demand": {
+      "unique_postings": 10,
+      "valid_recency": 10,
+      "missing_dates": 0,
+      "future_dates": 0,
+      "outside_search_window": 0,
+      "recency": [
+        {
+          "days": 7,
+          "count": 2
+        },
+        {
+          "days": 14,
+          "count": 6
+        },
+        {
+          "days": 30,
+          "count": 10
+        }
+      ],
+      "known_employer_postings": 10,
+      "distinct_employers": 5,
+      "employers": [
+        {
+          "label": "Arroyo Finch Mechanics",
+          "count": 2
+        },
+        {
+          "label": "Brushline Alloy Studio",
+          "count": 2
+        },
+        {
+          "label": "Citrine Flywheel Works",
+          "count": 2
+        },
+        {
+          "label": "Mesa Lantern Motion",
+          "count": 2
+        },
+        {
+          "label": "Pecan Vector Fabrication",
+          "count": 2
+        }
+      ],
+      "titles": [
+        {
+          "label": "Mechanical Engineer",
+          "count": 10
+        }
+      ],
+      "seniority": [],
+      "geography": [
+        {
+          "label": "Austin, Texas",
+          "count": 2
+        },
+        {
+          "label": "Dallas, Texas",
+          "count": 2
+        },
+        {
+          "label": "Fort Worth, Texas",
+          "count": 2
+        },
+        {
+          "label": "Houston, Texas",
+          "count": 2
+        },
+        {
+          "label": "San Antonio, Texas",
+          "count": 2
+        }
+      ]
+    },
+    "compensation": {
+      "disclosed_count": 1,
+      "estimated_count": 1,
+      "unknown_count": 8,
+      "disclosure_rate": 0.1,
+      "comparable_count": 0,
+      "currency": null,
+      "period": null,
+      "median": null,
+      "p25": null,
+      "p75": null,
+      "exclusions": {
+        "estimated": 1,
+        "missing_or_unknown_source": 8,
+        "one_sided_bounds": 1
+      },
+      "rates_used": [],
+      "seniority_bias_possible": true,
+      "disclosed_seniority": [],
+      "comparable_seniority": [],
+      "disclosed_seniority_unknown": 1,
+      "assumptions": [
+        "Use the midpoint of a disclosed two-sided range. Exclude one-sided ranges from normalized statistics.",
+        "Annualize monthly ×12, weekly ×52, daily ×260 and hourly ×2,080. These are standard schedule assumptions.",
+        "Use the latest supplied direct exchange rate dated within 30 days of the reference date. Rates are operator-supplied.",
+        "Use linear interpolation at (n−1) × p for quartiles. Round reported amounts to two decimal places."
+      ]
+    },
+    "skills": {
+      "total_postings": 10,
+      "eligible_postings": 10,
+      "analyzed_postings": 10,
+      "failed_batches": [],
+      "batch_failure_reasons": {},
+      "rejected_mentions": 0,
+      "multi_requirement_postings": 0,
+      "frequencies": [
+        {
+          "skill": "SolidWorks",
+          "postings": 7,
+          "required": 5,
+          "preferred": 2,
+          "category": "unclassified",
+          "contextual_evidence": 7
+        },
+        {
+          "skill": "GD&T",
+          "postings": 6,
+          "required": 4,
+          "preferred": 2,
+          "category": "unclassified",
+          "contextual_evidence": 6
+        },
+        {
+          "skill": "FEA",
+          "postings": 5,
+          "required": 3,
+          "preferred": 2,
+          "category": "unclassified",
+          "contextual_evidence": 5
+        }
+      ],
+      "posting_outcomes": [
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-01",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-02",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-03",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-04",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-05",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-06",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-07",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-08",
+          "status": "analyzed",
+          "batch_id": "skills-0001",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-09",
+          "status": "analyzed",
+          "batch_id": "skills-0002",
+          "failure": null
+        },
+        {
+          "provider": "scout-fictional-fixtures",
+          "posting_id": "us-10",
+          "status": "analyzed",
+          "batch_id": "skills-0002",
+          "failure": null
+        }
+      ]
+    },
+    "quality": {
+      "reference_at": "2026-12-01T12:00:00Z",
+      "provenance": {
+        "live": 0,
+        "cached": 0,
+        "mock": 10
+      },
+      "collection_sufficient": false,
+      "provider_failure": false,
+      "possible_duplicates": 0,
+      "historical_possible_duplicates": 0,
+      "analysis_duplicate_pairs": 0,
+      "analysis_confirmed_duplicate_postings": 0,
+      "description_postings": 10,
+      "snippet_postings": 0,
+      "recency_coverage": 1.0,
+      "salary_disclosure_coverage": 0.1,
+      "comparable_salary_coverage": 0.0,
+      "skill_coverage": 1.0,
+      "geography_coverage": 1.0,
+      "seniority_coverage": 0.0,
+      "demand_confidence": "medium",
+      "salary_confidence": "low",
+      "skill_confidence": "medium"
+    },
+    "partial": false
+  },
+  "recommended_title": "Mechanical Engineer",
+  "recommended_title_reason": "The title appeared in 10 of 10 retained postings and fits the resolved scope.",
+  "salary_recommendation": null,
+  "salary_recommendation_reason": "A defensible salary recommendation is unavailable because comparable compensation evidence is insufficient.",
+  "priority_skills": [
+    {
+      "skill": "SolidWorks",
+      "postings": 7,
+      "required": 5,
+      "preferred": 2,
+      "category": "unclassified",
+      "contextual_evidence": 7
+    },
+    {
+      "skill": "GD&T",
+      "postings": 6,
+      "required": 4,
+      "preferred": 2,
+      "category": "unclassified",
+      "contextual_evidence": 6
+    },
+    {
+      "skill": "FEA",
+      "postings": 5,
+      "required": 3,
+      "preferred": 2,
+      "category": "unclassified",
+      "contextual_evidence": 5
+    }
+  ],
+  "recommendations": [
+    "Use Mechanical Engineer in the Texas (US) hiring brief. The title appeared in 10 of 10 retained postings and fits the resolved scope.",
+    "Collect additional Mechanical Engineer ranges in Texas (US) with both bounds, currency, and pay period. Only 0 of 10 retained postings provided comparable compensation.",
+    "Use SolidWorks (7 mentions, 5 required), GD&T (6 mentions, 4 required), FEA (5 mentions, 3 required) to design Mechanical Engineer screening questions. Review the requirements against the 10 analyzed postings before making them mandatory."
+  ],
+  "hiring_outlook": "Competitive",
+  "hiring_outlook_confidence": "low",
+  "hiring_outlook_reason": "The observed sample does not support a directional outlook. Competitive is the neutral proxy category. This is a posting-based proxy. Candidate supply and hiring difficulty were not measured.",
+  "run_notes": {
+    "collection_status": "partial",
+    "collection_failure": null,
+    "original_request": {
+      "role": "Engineer",
+      "location": "Texas, USA",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "reporting_currency": "USD"
+    },
+    "resolved_request": {
+      "role": "Mechanical Engineer",
+      "location": "Texas, US",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "reporting_currency": "USD"
+    },
+    "clarification_history": [
+      {
+        "questions": [
+          {
+            "id": "q1-1",
+            "question": "Which engineering discipline should Scout research?",
+            "choices": [
+              "Mechanical Engineer"
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "question_id": "q1-1",
+            "answer": "Mechanical Engineer"
+          }
+        ]
+      }
+    ],
+    "original_plan": {
+      "title_variants": [
+        "Mechanical Engineer"
+      ],
+      "location": {
+        "country": "us",
+        "locality": "Texas"
+      },
+      "date_range": {
+        "start": "2026-11-02",
+        "end": "2026-12-01"
+      },
+      "target_posting_count": 25,
+      "primary_role": "Mechanical Engineer",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "assumptions": [
+        "No seniority filter was requested. Postings across seniority levels are in scope."
+      ],
+      "rationale": "Search the fictional fixtures for Mechanical Engineer across a 30-day window. Scout will retain relevant unique postings within a fixed target of 25."
+    },
+    "revisions": [],
+    "collection": {
+      "raw": 11,
+      "invalid_upstream": 0,
+      "duplicates": 1,
+      "irrelevant": 0,
+      "retained": 10,
+      "exclusions": {},
+      "duplicate_reasons": {
+        "provider_id": 1
+      },
+      "suspected_duplicates": 0,
+      "quality_warnings": {}
+    },
+    "search_attempts": [
+      {
+        "query": {
+          "keywords": "Mechanical Engineer",
+          "location": {
+            "country": "us",
+            "locality": "Texas"
+          },
+          "max_days_old": 30,
+          "limit": 25
+        },
+        "outcome": {
+          "provider": "scout-fictional-fixtures",
+          "origin": "mock",
+          "stop_reason": "source_exhausted",
+          "requests_used": 0,
+          "requests_remaining": 0,
+          "invalid_postings": 0,
+          "reported_count": 11,
+          "http_status": null
+        },
+        "collected": 11,
+        "broadening_round": 0
+      }
+    ],
+    "assumptions": [
+      "No seniority filter was requested. Postings across seniority levels are in scope."
+    ],
+    "warnings": [
+      "The remaining jobs request budget was exhausted.",
+      "Relevant postings fell below the configured sufficiency threshold."
+    ],
+    "limitations": [
+      "This is a scoped sample of observed postings. Posting volume does not measure hires, total demand, or historical growth.",
+      "The outlook is a proxy based on visible posting activity and job requirements. Candidate supply, applications, and time to hire were not measured.",
+      "Skill frequencies are counts of supported mentions in analyzed descriptions. A missing mention does not establish absence.",
+      "Description snippets, missing fields, potential duplicates, and search limits can affect coverage.",
+      "10 postings are mock evidence.",
+      "The disclosed or comparable salary sample may be affected by seniority composition or missing seniority.",
+      "Synthetic demonstration. All postings and pay evidence are fictional. No live provider calls."
+    ],
+    "executed_search_summary": "Recorded 1 query in Texas (US) across 0 provider calls. The collection retained 10 postings."
+  }
+}

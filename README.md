@@ -8,7 +8,7 @@ The repository provides a read-only catalogue and an optional interactive sandbo
 
 ![Scout's Bangalore Data Analyst brief with a synthetic evidence notice, posting counts and report version controls](docs/screenshots/demo-bangalore.png)
 
-[Interactive sandbox and local verification](docs/sandbox.md) · [Synthetic catalogue](docs/screenshots/demo-catalogue.png) · [Texas brief on mobile](docs/screenshots/demo-texas.png)
+[Interactive sandbox and local verification](docs/sandbox.md) · [Reproducible sample runs](samples/README.md) · [Synthetic catalogue](docs/screenshots/demo-catalogue.png) · [Texas brief on mobile](docs/screenshots/demo-texas.png)
 
 ## What Scout does
 
