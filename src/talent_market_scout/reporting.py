@@ -325,6 +325,9 @@ def render_markdown(report: MarketReport) -> str:
         f"- Seniority — {_distribution(demand.seniority)}",
         f"- Geography — {_distribution(demand.geography)}",
     ]
+    if quality.provenance.mock:
+        label = "Synthetic demonstration" if not (quality.provenance.live or quality.provenance.cached) else "Includes synthetic evidence"
+        lines[2:2] = [f"> **{label}.** Fictional evidence is for demonstration only.", ""]
     for window in demand.recency:
         count = str(window.count) if window.count is not None else "Unavailable for this window"
         lines.append(f"- Last {window.days} UTC calendar days — {count}")

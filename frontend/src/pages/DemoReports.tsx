@@ -19,6 +19,7 @@ export function DemoReports() {
     <div className="saved-heading">
       <h2 id="demo-reports-title">Saved demonstration reports</h2>
       <p className="muted">These briefs were prepared in advance. Research execution is disabled in this workspace.</p>
+      <a className="inline-link" href={api.publicContract}>Inspect the public API contract <ArrowRight size={14} aria-hidden="true" /></a>
     </div>
     {catalog.isPending ? <Loading>Loading demonstration reports…</Loading> :
       catalog.isError ? <Notice danger>The demonstration catalogue could not be loaded.{' '}
@@ -27,7 +28,7 @@ export function DemoReports() {
         <Link to={`/research/${report.run_id}/report`}>
           <span className="saved-name">
             <strong>{report.role}</strong>
-            <small>{report.location} · {date(report.generated_at)}{report.contains_mock_evidence && ' · Contains synthetic evidence'}</small>
+            <small>{report.location} · {date(report.generated_at)}{report.contains_mock_evidence && ' · Synthetic demonstration'}</small>
           </span>
           <span className="tag tag-neutral">Version {report.versions[0]}</span>
           <ArrowRight size={17} aria-hidden="true" />
@@ -36,7 +37,6 @@ export function DemoReports() {
         <SignalArt variant="compact" />
         <h3>No demonstration reports are available</h3>
         <p className="muted">When the operator installs approved reports, they’ll appear here with their available versions.</p>
-        <a className="inline-link" href={api.specification}>Inspect the API contract <ArrowRight size={14} aria-hidden="true" /></a>
       </div>}
   </section>
 }

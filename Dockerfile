@@ -32,12 +32,14 @@ WORKDIR /app
 COPY --from=python-deps /opt/scout-venv /opt/scout-venv
 COPY src/talent_market_scout/*.py ./src/talent_market_scout/
 COPY src/talent_market_scout/jobs/*.py ./src/talent_market_scout/jobs/
+COPY demo/catalogue/ ./demo/catalogue/
 COPY --from=frontend /build/frontend/dist/ ./frontend/dist/
 ENV PATH=/opt/scout-venv/bin:$PATH \
     PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SCOUT_PUBLIC_DEMO=true \
+    SCOUT_DEMO_REPORT_DIR=/app/demo/catalogue \
     SCOUT_READ_ONLY=true \
     SCOUT_ENABLE_LIVE=false \
     SCOUT_ENABLE_ANALYSIS_MODELS=false \

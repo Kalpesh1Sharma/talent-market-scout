@@ -7,7 +7,9 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -63,6 +65,27 @@ _PUBLIC_CSP = (
     "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 )
+_PUBLIC_ROUTES = {"/health", "/demo/reports", "/runs/{run_id}/report"}
+_PUBLIC_API_CONTRACT = """<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout public API contract</title>
+<style>
+body { max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem; color: #16243a;
+background: #fbfaf7; font: 1rem/1.65 system-ui, sans-serif; }
+h1 { font: 2.6rem/1.1 Georgia, serif; } dd { margin: 0 0 1rem; } a { color: #274366; }
+</style>
+<main>
+<p><a href="/reports">Browse demonstration reports</a></p>
+<h1>Scout public API contract</h1>
+<p>The read-only demonstration serves approved, prebuilt reports. Use the catalogue to discover IDs and versions.</p>
+<dl>
+<dt><code>GET /health</code></dt><dd>Check service health and the <code>X-Scout-Mode</code> header.</dd>
+<dt><code>GET /demo/reports</code></dt><dd>List available report IDs, versions and evidence labels.</dd>
+<dt><code>GET /runs/{run_id}/report</code></dt><dd>Retrieve the latest report or specify <code>version</code>.
+Use <code>format=markdown</code> for Markdown and <code>download=true</code> for a file attachment. JSON is the default.</dd>
+</dl>
+<p><a href="./openapi.json">Read the public OpenAPI specification (JSON)</a></p>
+</main></html>"""
 
 
 def create_app(
@@ -82,6 +105,13 @@ def create_app(
         application.state.read_only = config.scout_read_only or config.scout_public_demo
         if config.scout_public_demo:
             application.state.demo = DemoCatalog.load(config.scout_demo_report_dir)
+            application.state.public_openapi = get_openapi(
+                title="Talent Market Scout public API", version=application.version,
+                routes=[
+                    route for route in application.routes
+                    if isinstance(route, APIRoute) and route.path in _PUBLIC_ROUTES and route.methods == {"GET"}
+                ],
+            )
             try:
                 yield
             finally:
@@ -122,6 +152,8 @@ def create_app(
         if getattr(request.app.state, "read_only", False) and request.method not in ("GET", "HEAD", "OPTIONS"):
             # Reject before FastAPI reads or validates a mutation body.
             response = JSONResponse({"detail": "This Scout installation is read-only."}, status_code=403)
+        elif public_demo and request.method in ("GET", "HEAD") and request.url.path == "/openapi.json":
+            response = JSONResponse(request.app.state.public_openapi)
         elif public_demo and request.url.path in ("/docs", "/docs/oauth2-redirect", "/redoc"):
             response = JSONResponse({"detail": "Not Found"}, status_code=404)
         else:
@@ -178,6 +210,12 @@ def create_app(
         if catalog is None:
             raise HTTPException(404, "Demonstration reports are not enabled.")
         return catalog.list_reports()
+
+    @application.get("/api-contract", include_in_schema=False)
+    async def public_contract(request: Request) -> HTMLResponse:
+        if getattr(request.app.state, "demo", None) is None:
+            raise HTTPException(404, "Public API documentation is not enabled.")
+        return HTMLResponse(_PUBLIC_API_CONTRACT)
 
     @application.post("/runs", status_code=201, dependencies=write_dependencies)
     async def start_run(request: HiringRequest, scout: Scout) -> RunResponse:

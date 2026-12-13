@@ -1,5 +1,6 @@
 from hashlib import sha256
 import json
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -51,7 +52,60 @@ def test_public_startup_without_credentials_and_empty_catalogue(tmp_path, monkey
         assert client.get("/demo/reports").json() == []
         assert client.get(f"/runs/{uuid4()}/report").status_code == 404
         assert client.get("/docs").status_code == 404
-        assert client.get("/openapi.json").status_code == 200
+    assert not list(tmp_path.glob(".scout*"))
+
+
+def test_public_contract_describes_only_public_reads():
+    with TestClient(create_app(FixtureSettings(scout_public_demo=True))) as client:
+        contract = client.get("/api-contract")
+        assert contract.status_code == 200
+        assert "text/html" in contract.headers["content-type"]
+        assert "Scout public API contract" in contract.text
+        assert 'href="./openapi.json"' in contract.text
+        schema = client.get("/openapi.json").json()
+        assert set(schema["paths"]) == {"/health", "/demo/reports", "/runs/{run_id}/report"}
+        assert all(set(methods) == {"get"} for methods in schema["paths"].values())
+        assert "ResumeRequest" not in schema["components"]["schemas"]
+        assert client.post("/openapi.json", content=b"{").status_code == 403
+
+    with TestClient(create_app(FixtureSettings())) as client:
+        assert client.get("/api-contract").status_code == 404
+        assert client.get("/docs").status_code == 200
+        assert "post" in client.get("/openapi.json").json()["paths"]["/runs"]
+
+
+def test_bundled_catalogue_reports_and_downloads(tmp_path):
+    catalogue = Path(__file__).resolve().parents[1] / "demo" / "catalogue"
+    settings = FixtureSettings(scout_public_demo=True, scout_demo_report_dir=catalogue)
+    with TestClient(create_app(settings)) as client:
+        analyst, engineer = client.get("/demo/reports").json()
+        assert (analyst["role"], analyst["versions"]) == ("Data Analyst", [2, 1])
+        assert (engineer["role"], engineer["versions"]) == ("Mechanical Engineer", [1])
+        for entry, count, comparable in ((analyst, 24, 16), (engineer, 10, 0)):
+            assert entry["contains_mock_evidence"]
+            path = f"/runs/{entry['run_id']}/report"
+            for version in entry["versions"]:
+                params = {"version": version, "download": True}
+                exported = client.get(path, params=params)
+                assert exported.status_code == 200
+                assert exported.headers["content-disposition"].endswith('.json"')
+                report = exported.json()
+                analysis = report["analysis"]
+                assert report["version"] == version
+                assert report["executive_summary"][0].startswith("Synthetic demonstration.")
+                assert analysis["quality"]["provenance"] == {"live": 0, "cached": 0, "mock": count}
+                assert analysis["demand"]["unique_postings"] == count
+                assert analysis["skills"]["analyzed_postings"] == count
+                assert analysis["compensation"]["comparable_count"] == comparable
+                assert bool(report["salary_recommendation"]) == bool(comparable)
+                assert bool(report["run_notes"]["clarification_history"]) == (entry == engineer)
+                markdown = client.get(path, params=params | {"format": "markdown"})
+                assert markdown.status_code == 200
+                assert markdown.headers["content-disposition"].endswith('.md"')
+                assert "**Synthetic demonstration.**" in markdown.text
+            latest = client.get(path).json()
+            assert latest["version"] == entry["versions"][0]
+            assert client.get(path, params={"version": 3}).status_code == 404
     assert not list(tmp_path.glob(".scout*"))
 
 

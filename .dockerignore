@@ -10,6 +10,14 @@ src/talent_market_scout/*
 !src/talent_market_scout/jobs/
 src/talent_market_scout/jobs/*
 !src/talent_market_scout/jobs/*.py
+!demo/
+demo/*
+!demo/catalogue/
+demo/catalogue/*
+!demo/catalogue/bangalore-analyst-v1.json
+!demo/catalogue/bangalore-analyst-v2.json
+!demo/catalogue/texas-mechanical-v1.json
+!demo/catalogue/scout-demo-manifest.json
 !frontend/
 frontend/*
 !frontend/package.json

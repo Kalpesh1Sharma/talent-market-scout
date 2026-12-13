@@ -1,0 +1,422 @@
+{
+  "run_id": "0d61e4dd-08af-4422-920b-aae23a661044",
+  "generated_at": "2026-12-01T12:00:00Z",
+  "version": 1,
+  "source": "deterministic_fallback",
+  "search_plan": {
+    "title_variants": [
+      "Data Analyst"
+    ],
+    "location": {
+      "country": "in",
+      "locality": "Bangalore"
+    },
+    "date_range": {
+      "start": "2026-11-02",
+      "end": "2026-12-01"
+    },
+    "target_posting_count": 24,
+    "primary_role": "Data Analyst",
+    "preferences": {
+      "seniority": null,
+      "work_arrangement": null,
+      "employment_type": null,
+      "required_skills": [],
+      "notes": null
+    },
+    "assumptions": [],
+    "rationale": "Illustrative search scope for an authored set of fictional postings."
+  },
+  "executive_summary": [
+    "Synthetic demonstration. All postings, employers, and salary inputs are fictional. For demonstration only.",
+    "The scoped search retained 24 relevant unique postings.",
+    "Python appeared in 24 of 24 successfully analyzed postings (6 required and 18 preferred)."
+  ],
+  "insights": [
+    {
+      "statement": "The scoped search retained 24 relevant unique postings.",
+      "confidence": "medium",
+      "evidence_count": 24,
+      "posting_ids": [],
+      "metric_id": "demand.retained",
+      "denominator": 24
+    },
+    {
+      "statement": "Python appeared in 24 of 24 successfully analyzed postings (6 required and 18 preferred).",
+      "confidence": "high",
+      "evidence_count": 24,
+      "posting_ids": [],
+      "metric_id": "skills.1",
+      "denominator": 24
+    },
+    {
+      "statement": "6 of 24 postings with usable dates fell in the last 7 UTC calendar days.",
+      "confidence": "medium",
+      "evidence_count": 6,
+      "posting_ids": [],
+      "metric_id": "demand.recency_7",
+      "denominator": 24
+    },
+    {
+      "statement": "Lattice Orchard Analytics accounted for 5 of 24 postings with a known employer.",
+      "confidence": "medium",
+      "evidence_count": 5,
+      "posting_ids": [],
+      "metric_id": "demand.employer_concentration",
+      "denominator": 24
+    },
+    {
+      "statement": "16 postings disclosed salary and 16 supported normalization.",
+      "confidence": "medium",
+      "evidence_count": 16,
+      "posting_ids": [],
+      "metric_id": "compensation.disclosed",
+      "denominator": 24
+    }
+  ],
+  "analysis": {
+    "demand": {
+      "unique_postings": 24,
+      "valid_recency": 24,
+      "missing_dates": 0,
+      "future_dates": 0,
+      "outside_search_window": 0,
+      "recency": [
+        {
+          "days": 7,
+          "count": 6
+        },
+        {
+          "days": 14,
+          "count": 12
+        },
+        {
+          "days": 30,
+          "count": 24
+        }
+      ],
+      "known_employer_postings": 24,
+      "distinct_employers": 8,
+      "employers": [
+        {
+          "label": "Lattice Orchard Analytics",
+          "count": 5
+        },
+        {
+          "label": "Metric Fern Studio",
+          "count": 5
+        },
+        {
+          "label": "Apricot Ledger Labs",
+          "count": 3
+        },
+        {
+          "label": "Monsoon Index Works",
+          "count": 3
+        },
+        {
+          "label": "Cobalt Sift Research",
+          "count": 2
+        },
+        {
+          "label": "Copper Banyan Systems",
+          "count": 2
+        },
+        {
+          "label": "Mosaic Kite Insights",
+          "count": 2
+        },
+        {
+          "label": "Tamarind Compass Data",
+          "count": 2
+        }
+      ],
+      "titles": [
+        {
+          "label": "Data Analyst",
+          "count": 15
+        },
+        {
+          "label": "Junior Data Analyst",
+          "count": 5
+        },
+        {
+          "label": "Senior Data Analyst",
+          "count": 4
+        }
+      ],
+      "seniority": [
+        {
+          "label": "junior",
+          "count": 5
+        },
+        {
+          "label": "senior",
+          "count": 4
+        }
+      ],
+      "geography": [
+        {
+          "label": "Bangalore",
+          "count": 24
+        }
+      ]
+    },
+    "compensation": {
+      "disclosed_count": 16,
+      "estimated_count": 0,
+      "unknown_count": 8,
+      "disclosure_rate": 0.6666666666666666,
+      "comparable_count": 16,
+      "currency": "INR",
+      "period": "year",
+      "median": "1200000.00",
+      "p25": "1020000.00",
+      "p75": "1380000.00",
+      "exclusions": {
+        "missing_or_unknown_source": 8
+      },
+      "rates_used": [],
+      "seniority_bias_possible": true,
+      "disclosed_seniority": [
+        {
+          "label": "junior",
+          "count": 1
+        }
+      ],
+      "comparable_seniority": [
+        {
+          "label": "junior",
+          "count": 1
+        }
+      ],
+      "disclosed_seniority_unknown": 15,
+      "assumptions": [
+        "Use the midpoint of a disclosed two-sided range. Exclude one-sided ranges from normalized statistics.",
+        "Annualize monthly ×12, weekly ×52, daily ×260 and hourly ×2,080. These are standard schedule assumptions.",
+        "Use the latest supplied direct exchange rate dated within 30 days of the reference date. Rates are operator-supplied.",
+        "Use linear interpolation at (n−1) × p for quartiles. Round reported amounts to two decimal places."
+      ]
+    },
+    "skills": {
+      "total_postings": 24,
+      "eligible_postings": 24,
+      "analyzed_postings": 24,
+      "failed_batches": [],
+      "batch_failure_reasons": {},
+      "rejected_mentions": 0,
+      "multi_requirement_postings": 0,
+      "frequencies": [
+        {
+          "skill": "Python",
+          "postings": 24,
+          "required": 6,
+          "preferred": 18,
+          "category": "technology",
+          "contextual_evidence": 24
+        },
+        {
+          "skill": "SQL",
+          "postings": 18,
+          "required": 18,
+          "preferred": 0,
+          "category": "technology",
+          "contextual_evidence": 18
+        },
+        {
+          "skill": "Power BI",
+          "postings": 12,
+          "required": 12,
+          "preferred": 0,
+          "category": "technology",
+          "contextual_evidence": 12
+        },
+        {
+          "skill": "Excel",
+          "postings": 6,
+          "required": 6,
+          "preferred": 0,
+          "category": "technology",
+          "contextual_evidence": 6
+        },
+        {
+          "skill": "Tableau",
+          "postings": 6,
+          "required": 0,
+          "preferred": 6,
+          "category": "technology",
+          "contextual_evidence": 6
+        }
+      ],
+      "posting_outcomes": []
+    },
+    "quality": {
+      "reference_at": "2026-12-01T12:00:00Z",
+      "provenance": {
+        "live": 0,
+        "cached": 0,
+        "mock": 24
+      },
+      "collection_sufficient": true,
+      "provider_failure": false,
+      "possible_duplicates": 0,
+      "historical_possible_duplicates": null,
+      "analysis_duplicate_pairs": 0,
+      "analysis_confirmed_duplicate_postings": 0,
+      "description_postings": 24,
+      "snippet_postings": 0,
+      "recency_coverage": 1.0,
+      "salary_disclosure_coverage": 0.6666666666666666,
+      "comparable_salary_coverage": 0.6666666666666666,
+      "skill_coverage": 1.0,
+      "geography_coverage": 1.0,
+      "seniority_coverage": 0.375,
+      "demand_confidence": "medium",
+      "salary_confidence": "medium",
+      "skill_confidence": "high"
+    },
+    "partial": false
+  },
+  "recommended_title": "Data Analyst",
+  "recommended_title_reason": "The title appeared in 15 of 24 retained postings and fits the resolved scope.",
+  "salary_recommendation": {
+    "lower": "1020000.00",
+    "upper": "1380000.00",
+    "currency": "INR",
+    "period": "year",
+    "sample_size": 16
+  },
+  "salary_recommendation_reason": "Use the sample's middle 50% as an indicative planning band and verify it against comparable roles.",
+  "priority_skills": [
+    {
+      "skill": "Python",
+      "postings": 24,
+      "required": 6,
+      "preferred": 18,
+      "category": "technology",
+      "contextual_evidence": 24
+    },
+    {
+      "skill": "SQL",
+      "postings": 18,
+      "required": 18,
+      "preferred": 0,
+      "category": "technology",
+      "contextual_evidence": 18
+    },
+    {
+      "skill": "Power BI",
+      "postings": 12,
+      "required": 12,
+      "preferred": 0,
+      "category": "technology",
+      "contextual_evidence": 12
+    },
+    {
+      "skill": "Excel",
+      "postings": 6,
+      "required": 6,
+      "preferred": 0,
+      "category": "technology",
+      "contextual_evidence": 6
+    },
+    {
+      "skill": "Tableau",
+      "postings": 6,
+      "required": 0,
+      "preferred": 6,
+      "category": "technology",
+      "contextual_evidence": 6
+    }
+  ],
+  "recommendations": [
+    "Use Data Analyst in the Bangalore (IN) hiring brief. The title appeared in 15 of 24 retained postings and fits the resolved scope.",
+    "Calibrate the Data Analyst budget for Bangalore (IN) against the indicative band from 16 comparable postings.",
+    "Use Python (24 mentions, 6 required), SQL (18 mentions, 18 required), Power BI (12 mentions, 12 required) to design Data Analyst screening questions. Review the requirements against the 24 analyzed postings before making them mandatory."
+  ],
+  "hiring_outlook": "Competitive",
+  "hiring_outlook_confidence": "medium",
+  "hiring_outlook_reason": "Recent postings across multiple employers indicate visible competition for this hiring scope. This is a posting-based proxy. Candidate supply and hiring difficulty were not measured.",
+  "run_notes": {
+    "collection_status": "collection_complete",
+    "collection_failure": null,
+    "original_request": {
+      "role": "Data Analyst",
+      "location": "Bangalore, India",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "reporting_currency": "INR"
+    },
+    "resolved_request": {
+      "role": "Data Analyst",
+      "location": "Bangalore, India",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "reporting_currency": "INR"
+    },
+    "clarification_history": [],
+    "original_plan": {
+      "title_variants": [
+        "Data Analyst"
+      ],
+      "location": {
+        "country": "in",
+        "locality": "Bangalore"
+      },
+      "date_range": {
+        "start": "2026-11-02",
+        "end": "2026-12-01"
+      },
+      "target_posting_count": 24,
+      "primary_role": "Data Analyst",
+      "preferences": {
+        "seniority": null,
+        "work_arrangement": null,
+        "employment_type": null,
+        "required_skills": [],
+        "notes": null
+      },
+      "assumptions": [],
+      "rationale": "Illustrative search scope for an authored set of fictional postings."
+    },
+    "revisions": [],
+    "collection": {
+      "raw": 24,
+      "invalid_upstream": 0,
+      "duplicates": 0,
+      "irrelevant": 0,
+      "retained": 24,
+      "exclusions": {},
+      "duplicate_reasons": {},
+      "suspected_duplicates": 0,
+      "quality_warnings": {}
+    },
+    "search_attempts": [],
+    "assumptions": [
+      "Skills were annotated from authored descriptions. No LLM or jobs provider was used."
+    ],
+    "warnings": [
+      "Synthetic demonstration. All postings, employers, and salary inputs are fictional. For demonstration only."
+    ],
+    "limitations": [
+      "This is a scoped sample of observed postings. Posting volume does not measure hires, total demand, or historical growth.",
+      "The outlook is a proxy based on visible posting activity and job requirements. Candidate supply, applications, and time to hire were not measured.",
+      "Skill frequencies are counts of supported mentions in analyzed descriptions. A missing mention does not establish absence.",
+      "Description snippets, missing fields, potential duplicates, and search limits can affect coverage.",
+      "24 postings are mock evidence.",
+      "The disclosed or comparable salary sample may be affected by seniority composition or missing seniority.",
+      "Synthetic demonstration. All postings, employers, and salary inputs are fictional. For demonstration only."
+    ],
+    "executed_search_summary": "The saved collection has no per-query receipts."
+  }
+}

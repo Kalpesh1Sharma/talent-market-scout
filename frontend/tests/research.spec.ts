@@ -82,10 +82,14 @@ test('mobile navigation opens a saved brief with missing compensation and uses t
 test('public demo discovers saved reports without a UUID and lists only installed versions', async ({ page }) => {
   let installed = false
   const report = makeReport(3)
+  report.analysis.quality.provenance = { live: 0, cached: 0, mock: 17 }
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const url = new URL(route.request().url())
     if (url.pathname === '/api/health') {
       return route.fulfill({ json: { status: 'ok' }, headers: { 'X-Scout-Mode': 'public-demo' } })
+    }
+    if (url.pathname === '/api/api-contract') {
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Scout public API contract</h1>' })
     }
     if (url.pathname === '/api/demo/reports') {
       return route.fulfill({ json: installed ? [{
@@ -98,7 +102,7 @@ test('public demo discovers saved reports without a UUID and lists only installe
       }] : [] })
     }
     if (url.pathname === `/api/runs/${runId}/report` && route.request().method() === 'GET') {
-      return route.fulfill({ json: makeReport(Number(url.searchParams.get('version') ?? 3)) })
+      return route.fulfill({ json: { ...report, version: Number(url.searchParams.get('version') ?? 3) } })
     }
     await route.abort('blockedbyclient')
   })
@@ -106,11 +110,15 @@ test('public demo discovers saved reports without a UUID and lists only installe
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'No demonstration reports are available' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start research' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Inspect the public API contract' }).click()
+  await expect(page.getByRole('heading', { name: 'Scout public API contract' })).toBeVisible()
   installed = true
-  await page.reload()
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Inspect the public API contract' })).toBeVisible()
+  await expect(page.getByText(/Texas, US.*Synthetic demonstration/)).toBeVisible()
   await page.getByRole('link', { name: /Mechanical Engineer/ }).click()
-  await expect(page.getByText('Saved demonstration report')).toBeVisible()
-  await expect(page.getByText(/It contains synthetic evidence/)).toBeVisible()
+  await expect(page.getByText('Synthetic demonstration', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/contains fictional evidence/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Regenerate' })).toHaveCount(0)
   const version = page.getByLabel('Report version')
   await expect(version.getByRole('option', { name: 'Version 2' })).toHaveCount(0)

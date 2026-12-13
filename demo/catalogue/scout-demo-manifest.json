@@ -1,0 +1,16 @@
+{
+  "reports": [
+    {
+      "file": "bangalore-analyst-v1.json",
+      "sha256": "def120fbd419e46fca6c6c003ca885ba1c9fee028245707d07073813076b1344"
+    },
+    {
+      "file": "bangalore-analyst-v2.json",
+      "sha256": "b16fe0d46b4469fc47e0bd2f735ee701c599dcc2fa894cefcb4b7a4ee4bc9690"
+    },
+    {
+      "file": "texas-mechanical-v1.json",
+      "sha256": "d99dd01fea3ad6588306380e98f0150ffb9c4cad8486851cbc7e92f30e4fb0ac"
+    }
+  ]
+}

@@ -85,7 +85,7 @@ async function request<T>(path: string, signal?: AbortSignal, body?: object): Pr
 export const api = {
   health: (signal?: AbortSignal) => request<Health>('/health', signal),
   demoReports: (signal?: AbortSignal) => request<DemoReport[]>('/demo/reports', signal),
-  specification: `${base}/openapi.json`,
+  publicContract: `${base}/api-contract`,
   start: (body: HiringRequest) => request<Run>('/runs', undefined, body),
   run: (id: string, signal?: AbortSignal) => request<Run>(`/runs/${encodeURIComponent(id)}`, signal),
   pending: (id: string, signal?: AbortSignal) => request<Pending>(`/runs/${encodeURIComponent(id)}/pending`, signal),

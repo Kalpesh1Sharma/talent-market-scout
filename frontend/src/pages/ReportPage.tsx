@@ -68,9 +68,9 @@ function ReportView({ id }: { id: string }) {
 
   return <article className="market-report">
     <ReportHeader report={report} latest={newest} versions={versions} version={version} onVersion={changeVersion} />
-    {publicDemo && <Notice title="Saved demonstration report">
-      This brief was prepared in advance.{report.analysis.quality.provenance.mock ? ' It contains synthetic evidence.' : ''}
-    </Notice>}
+    {report.analysis.quality.provenance.mock > 0 ? <Notice title="Synthetic demonstration">
+      This brief contains fictional evidence and is for demonstration only.
+    </Notice> : publicDemo && <Notice title="Saved demonstration report">This brief was prepared in advance.</Notice>}
     {requested.isError && <Notice danger>{requested.error.message} The last loaded version is still displayed.</Notice>}
     <nav className="report-nav" aria-label="Report sections">
       {sections.map(([anchor, name]) => <a aria-current={hash === `#${anchor}` ? 'location' : undefined} key={anchor} href={`#${anchor}`}>{name}</a>)}
@@ -102,12 +102,13 @@ function ReportHeader({ report, latest, versions, version, onVersion }: {
   const live = report.analysis.quality.provenance.live ?? 0
   const cached = report.analysis.quality.provenance.cached ?? 0
   const mocked = report.analysis.quality.provenance.mock ?? 0
+  const synthetic = mocked > 0 && live === 0 && cached === 0
   const quality = report.analysis.quality
   const limited = report.analysis.partial || quality.collection_sufficient === false || quality.provider_failure
   return <>
     <header className="report-cover">
       <div className="cover-copy">
-        <div className="cover-top"><p className="eyebrow">Market brief</p><span className="cover-tag">Ready · Version {report.version}</span></div>
+        <div className="cover-top"><p className="eyebrow">{synthetic ? 'Synthetic demonstration' : 'Market brief'}</p><span className="cover-tag">Ready · Version {report.version}</span></div>
         <h1>{role}</h1>
         <p className="cover-location"><MapPin size={18} aria-hidden="true" />{location}</p>
         <div className="cover-bottom">
