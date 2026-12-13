@@ -4,20 +4,23 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from talent_market_scout.domain import HiringRequest
+from talent_market_scout.analysis_models import AnalysisRequest, RegenerationRequest
 from talent_market_scout.graph import utc_now
 from talent_market_scout.jobs.adzuna import AdzunaProvider
 from talent_market_scout.jobs.base import JobsProvider
 from talent_market_scout.llms import ModelRunner
+from talent_market_scout.reporting import render_markdown
 from talent_market_scout.service import (
-    InvalidResumeError, PendingResponse, PostingsResponse, ResumeConflictError, ResumeRequest,
+    AnalysisResponse, InvalidResumeError, PendingResponse, PostingsResponse, ReportService, ResumeConflictError, ResumeRequest,
     RunNotFoundError, RunResponse, ScoutService, open_scout_service,
 )
 from talent_market_scout.settings import Settings
+from talent_market_scout.state import MarketReport
 from talent_market_scout.storage import RunBusyError
 
 
@@ -33,6 +36,16 @@ def _service(request: Request) -> ScoutService:
 
 
 Scout = Annotated[ScoutService, Depends(_service)]
+
+
+def _reports(request: Request) -> ReportService:
+    reports = getattr(request.app.state, "reports", None)
+    if reports is None:
+        raise HTTPException(503, "Report service is unavailable.")
+    return reports
+
+
+Reports = Annotated[ReportService, Depends(_reports)]
 
 
 def create_app(
@@ -58,10 +71,17 @@ def create_app(
                 application.state.scout = await stack.enter_async_context(
                     open_scout_service(config, active_models, active_provider, clock=clock)
                 )
+            analysis_models = active_models
+            if analysis_models is None and config.scout_enable_analysis_models and (config.gemini_api_key or config.groq_api_key):
+                analysis_models = ModelRunner.from_settings(config)
+            application.state.reports = ReportService(
+                config, analysis_models or ModelRunner((), timeout=config.llm_timeout_seconds, retries=0), clock,
+            )
             try:
                 yield
             finally:
                 application.state.scout = None
+                application.state.reports = None
 
     application = FastAPI(title="Talent Market Scout", version="0.2.0", lifespan=lifespan)
 
@@ -101,6 +121,34 @@ def create_app(
     @application.get("/runs/{run_id}/postings")
     async def get_postings(run_id: UUID, scout: Scout) -> PostingsResponse:
         return await scout.postings(run_id)
+
+    @application.post("/runs/{run_id}/analyze")
+    async def analyze_saved(run_id: UUID, reports: Reports, options: AnalysisRequest | None = None) -> AnalysisResponse:
+        return await reports.analyze_saved(run_id, options or AnalysisRequest())
+
+    @application.get("/runs/{run_id}/analysis")
+    async def get_analysis(run_id: UUID, reports: Reports) -> AnalysisResponse:
+        return await reports.analysis(run_id)
+
+    @application.post("/runs/{run_id}/report/regenerate")
+    async def regenerate_report(
+        run_id: UUID, reports: Reports, options: RegenerationRequest | None = None,
+    ) -> AnalysisResponse:
+        return await reports.regenerate(run_id, options or RegenerationRequest())
+
+    @application.get("/runs/{run_id}/report", response_model=MarketReport, responses={200: {"content": {"text/markdown": {}}}})
+    async def get_report(
+        run_id: UUID, reports: Reports, format: Literal["json", "markdown"] = "json", download: bool = False,
+        version: Annotated[int | None, Query(ge=1)] = None,
+    ) -> MarketReport | Response:
+        brief = await reports.report(run_id, version)
+        if format == "json" and not download:
+            return brief
+        extension = "md" if format == "markdown" else "json"
+        headers = {"Content-Disposition": f'attachment; filename="market-brief-{run_id}.{extension}"'} if download else {}
+        if format == "markdown":
+            return Response(render_markdown(brief), media_type="text/markdown", headers=headers)
+        return Response(brief.model_dump_json(indent=2), media_type="application/json", headers=headers)
 
     return application
 

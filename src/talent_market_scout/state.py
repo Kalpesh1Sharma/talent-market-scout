@@ -3,8 +3,11 @@ from typing import Annotated, Literal, NotRequired, Self, TypedDict
 
 from pydantic import AwareDatetime, Field, NonNegativeInt, PositiveInt, model_validator
 
+from talent_market_scout.analysis_models import (
+    AnalysisRequest, CompensationAnalysis, DemandAnalysis, EvidenceQuality, MarketAnalysis,
+    SkillBatchResult, SkillFrequency,
+)
 from talent_market_scout.domain import (
-    AnalysisResult,
     ClarificationAnswer,
     ClarificationQuestion,
     ClarificationRound,
@@ -12,11 +15,16 @@ from talent_market_scout.domain import (
     DomainModel,
     HiringRequest,
     JobPosting,
-    MarketBrief,
+    Confidence,
+    HiringOutlook,
+    Insight,
     NonBlank,
     PostingQualityWarning,
     SearchPlan,
     SearchLocation,
+    SalaryAmount,
+    CurrencyCode,
+    SalaryPeriod,
 )
 from talent_market_scout.jobs.base import SearchOutcome, SearchQuery
 
@@ -161,6 +169,11 @@ class ModelOutcome(StrEnum):
     TIMEOUT = "timeout"
     RATE_LIMITED = "rate_limited"
     PROVIDER_ERROR = "provider_error"
+    AUTHENTICATION = "authentication_failed"
+    QUOTA_EXHAUSTED = "quota_exhausted"
+    UNSUPPORTED_SCHEMA = "unsupported_schema"
+    UNSUPPORTED_CONFIGURATION = "unsupported_configuration"
+    RESPONSE_TRUNCATED = "response_truncated"
     INVALID_RESPONSE = "invalid_response"
     SEMANTIC_VALIDATION_FAILED = "semantic_validation_failed"
 
@@ -180,17 +193,81 @@ class ModelDiagnostic(DomainModel):
 
 
 class ModelAttempt(DomainModel):
-    operation: Literal["assessment", "planning", "select_tool"]
+    operation: Literal["assessment", "planning", "select_tool", "skills", "report"]
     provider: Literal["gemini", "groq"]
     outcome: ModelOutcome
     http_status: int | None = Field(default=None, ge=100, le=599)
     diagnostics: list[ModelDiagnostic] = Field(default_factory=list, max_length=6)
+    batch_id: NonBlank | None = None
 
 
 class PlanningOutcome(StrEnum):
     MODEL_PLAN = "model_plan"
     PARTIAL_VARIANT_ACCEPTANCE = "partial_variant_acceptance"
     DETERMINISTIC_FALLBACK = "deterministic_fallback"
+
+
+class ReportStatus(StrEnum):
+    PROCESSING = "processing"
+    READY = "ready"
+    NO_EVIDENCE = "no_evidence"
+    FAILED = "failed"
+
+
+class ReportSource(StrEnum):
+    MODEL_SELECTION = "model_selection"
+    DETERMINISTIC_FALLBACK = "deterministic_fallback"
+
+
+class ReportNotes(DomainModel):
+    collection_status: RunStatus
+    collection_failure: RunFailure | None
+    original_request: HiringRequest
+    resolved_request: HiringRequest | None
+    clarification_history: list[ClarificationRound]
+    original_plan: SearchPlan | None
+    revisions: list[PlanRevision]
+    collection: CollectionStats
+    search_attempts: list[SearchAttempt]
+    assumptions: list[NonBlank]
+    warnings: list[NonBlank]
+    limitations: list[NonBlank]
+    executed_search_summary: NonBlank | None = None
+
+
+class RecommendedSalary(DomainModel):
+    lower: SalaryAmount
+    upper: SalaryAmount
+    currency: CurrencyCode
+    period: SalaryPeriod
+    sample_size: PositiveInt
+
+
+class ReportDraft(DomainModel):
+    summary_metrics: list[NonBlank] = Field(min_length=1, max_length=2)
+    insight_metrics: list[NonBlank] = Field(min_length=1, max_length=5)
+    recommendation_ids: list[NonBlank] = Field(min_length=1, max_length=3)
+
+
+class MarketReport(DomainModel):
+    run_id: NonBlank
+    generated_at: AwareDatetime
+    version: PositiveInt = 1
+    source: ReportSource
+    search_plan: SearchPlan
+    executive_summary: list[NonBlank] = Field(min_length=2, max_length=3)
+    insights: list[Insight] = Field(min_length=1)
+    analysis: MarketAnalysis
+    recommended_title: NonBlank
+    recommended_title_reason: NonBlank | None = None
+    salary_recommendation: RecommendedSalary | None
+    salary_recommendation_reason: NonBlank
+    priority_skills: list[SkillFrequency]
+    recommendations: list[NonBlank]
+    hiring_outlook: HiringOutlook
+    hiring_outlook_confidence: Confidence
+    hiring_outlook_reason: NonBlank
+    run_notes: ReportNotes
 
 
 class ScoutState(TypedDict):
@@ -215,10 +292,22 @@ class ScoutState(TypedDict):
     retries: NotRequired[RetryCounters]
     attempts: NotRequired[list[SearchAttempt]]
     model_attempts: NotRequired[list[ModelAttempt]]
+    analysis_model_attempts: NotRequired[list[ModelAttempt]]
     raw_postings: NotRequired[list[JobPosting]]
     postings: NotRequired[list[JobPosting]]
     collection: NotRequired[CollectionStats]
     collection_sufficient: NotRequired[bool]
     failure: NotRequired[RunFailure]
-    analysis: NotRequired[AnalysisResult]
-    brief: NotRequired[MarketBrief]
+    analysis_request: NotRequired[AnalysisRequest]
+    report_status: NotRequired[ReportStatus]
+    report_created_at: NotRequired[AwareDatetime]
+    report_version: NotRequired[PositiveInt]
+    report_draft: NotRequired[ReportDraft]
+    report_warnings: NotRequired[list[NonBlank]]
+    evidence_quality: NotRequired[EvidenceQuality]
+    demand_analysis: NotRequired[DemandAnalysis]
+    compensation_analysis: NotRequired[CompensationAnalysis]
+    skill_batches: NotRequired[list[SkillBatchResult]]
+    prior_skill_batches: NotRequired[list[SkillBatchResult]]
+    analysis: NotRequired[MarketAnalysis]
+    brief: NotRequired[MarketReport]

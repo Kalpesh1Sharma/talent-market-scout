@@ -1,6 +1,6 @@
 # Talent Market Scout
 
-Talent Market Scout turns a hiring request into a scoped collection of attributable job postings. Phase 2 ends with collection statistics, a search audit trail, and the retained postings. Phase 3 will use that evidence for market analysis and brief generation. [Architecture](docs/architecture.md)
+Talent Market Scout turns a hiring request into a market intelligence brief backed by a scoped collection of job postings. The run records the collection outcome, analysis coverage, and report status separately. [Architecture](docs/architecture.md)
 
 ## Run locally
 
@@ -41,11 +41,15 @@ An omitted location can be resolved through clarification. Read each returned qu
 
 | Route | Result |
 | --- | --- |
-| `POST /runs` | Creates a run and returns after collection stops or the next human pause |
+| `POST /runs` | Creates a run and returns after reporting completes or at the next human pause |
 | `GET /runs/{run_id}` | Lifecycle, plans, review history, attempt history, statistics, and current interaction |
 | `GET /runs/{run_id}/pending` | Current interrupt ID, type, and questions or plan |
 | `POST /runs/{run_id}/resume` | Validates a reply and resumes the same thread |
 | `GET /runs/{run_id}/postings` | Retained postings with provenance and collection statistics |
+| `POST /runs/{run_id}/analyze` | Analyzes a finished collection in a separate analysis-only checkpoint; optional exchange-rate inputs |
+| `GET /runs/{run_id}/analysis` | Computed demand, compensation, skills and evidence quality, with analysis model diagnostics |
+| `GET /runs/{run_id}/report` | Validated JSON by default, or Markdown with `format=markdown`. Set `download=true` to get an attachment |
+| `POST /runs/{run_id}/report/regenerate` | Stage and publish a new validated version of an existing report |
 
 The API returns 404 for an unknown run, 409 for a stale interaction or in-flight resume, 422 for an invalid reply, and 503 when execution is unavailable.
 
@@ -54,6 +58,47 @@ The run response reports `collection_sufficient` independently of lifecycle stat
 The plan always includes the validated primary role. Planning keeps valid, distinct suggestions and reports rejected titles by field path and reason. If neither model supplies usable suggestions, `planning_outcome` is `deterministic_fallback` and the plan uses the primary role alone. Approval and the model-driven jobs tool still apply.
 
 Adzuna snippets and suspect timestamps carry quality warnings. The API preserves new records' source timestamp text and represents posting and collection instants in UTC. Up to six hours of forward skew can stay in the collection if both UTC dates are inside the plan. Future timestamps are ineligible for recency metrics.
+
+## Analyze a saved collection
+
+Start the API with `SCOUT_ENABLE_LIVE=false` to use the analysis-only route without enabling the jobs provider. Set `SCOUT_ENABLE_ANALYSIS_MODELS=true` and configure Gemini or Groq to extract skills and select evidence for the brief. With analysis models disabled, the route still computes demand and compensation and produces a labeled deterministic brief. Skill extraction coverage is reported as unavailable when models cannot analyze the descriptions.
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$id = '<saved-run-uuid>'
+Invoke-RestMethod -Method Post "$base/runs/$id/analyze"
+Invoke-RestMethod "$base/runs/$id/analysis"
+Invoke-WebRequest "$base/runs/$id/report?format=markdown&download=true" -OutFile market-brief.md
+Invoke-WebRequest "$base/runs/$id/report?download=true" -OutFile market-brief.json
+```
+
+Supply a direct, dated rate with source information when cross-currency analysis is needed. For example, the optional request body accepts `{"exchange_rates":[{"base":"USD","quote":"INR","rate":"82","as_of":"2026-12-12","source":"Example operator-supplied rate"}]}`. The value is illustrative. The rate must be dated no more than 30 days before the saved collection reference and the quote currency must match the report currency. Otherwise, incompatible salary observations are excluded.
+
+The analysis-only route reads the collection checkpoint and writes results to `SCOUT_REPORTS_DB_PATH`. Repeating the same options returns the saved result. Different options for the same analysis-only checkpoint return HTTP 409. Saved analysis-only results take precedence on the analysis and report routes. A run with zero retained postings can have an analysis with zero coverage and no report. Pending, cancelled, and still-processing runs return HTTP 409 on report retrieval.
+
+## Regenerate the Bangalore report
+
+Stop any older Scout server before starting the updated app. From the repository root, start the server with collection disabled and configured Gemini or Groq credentials. The regeneration request can call the model providers and leaves the Adzuna ledger untouched.
+
+```powershell
+$env:SCOUT_ENABLE_LIVE = 'false'
+$env:SCOUT_ENABLE_ANALYSIS_MODELS = 'true'
+$env:SCOUT_SKILL_BATCH_SIZE = '4'
+.\.venv\Scripts\python.exe -m uvicorn talent_market_scout.api:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, submit the regeneration request and download the new version under new filenames.
+
+```powershell
+$base = 'http://127.0.0.1:8000'
+$id = '6b6b757b-c4a3-4e9c-b3fa-c39cbb6c1f7b'
+$result = Invoke-RestMethod -Method Post -Uri "$base/runs/$id/report/regenerate" -ContentType 'application/json' -Body '{"retry_failed_skills":true}'
+$version = $result.report_version
+Invoke-WebRequest "$base/runs/$id/report?version=$version&download=true" -OutFile "bangalore-brief-v$version.json"
+Invoke-WebRequest "$base/runs/$id/report?version=$version&format=markdown&download=true" -OutFile "bangalore-brief-v$version.md"
+```
+
+Omit `version` to retrieve the latest published report. Use `version=1` for the original. The default retry mode reuses successful posting extractions. Set `retry_failed_skills=false` to re-extract the full sample. A validation failure or reduced skill coverage leaves the previous publication available. Concurrent regeneration attempts for the same run return HTTP 409.
 
 ## Offline verification
 
@@ -83,6 +128,11 @@ Settings prefer process environment variables over the local `.env` file. Use [.
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | 30, 0 | Timeout and additional attempts per model boundary |
 | `SCOUT_ENABLE_LIVE`, `SCOUT_REQUIRE_APPROVAL` | false, false | Live run opt-in and optional plan approval |
 | `SCOUT_DB_PATH`, `SCOUT_BUDGET_PATH` | `.scout/checkpoints.sqlite3`, `.scout/adzuna-budget.sqlite3` | Durable graph state and account-wide request ledger |
+| `SCOUT_REPORTS_DB_PATH` | `.scout/reports.sqlite3` | Separate analysis-only checkpoints |
+| `SCOUT_ENABLE_ANALYSIS_MODELS` | false | Enable model calls for analysis-only runs with live collection disabled |
+| `SCOUT_SKILL_BATCH_SIZE`, `SCOUT_SKILL_CONCURRENCY` | 4, 2 | Maximum postings per extraction batch and concurrent batches |
+| `SCOUT_SKILL_BATCH_TIMEOUT_SECONDS`, `SCOUT_SKILL_DESCRIPTION_CHARS` | 75, 1800 | Per-batch timeout and per-description character limit |
+| `SCOUT_SKILL_OUTPUT_TOKENS`, `SCOUT_SKILL_SPLIT_DEPTH` | 6144, 2 | Adapter output token limit and maximum levels of splitting after a recoverable skill failure |
 | `SCOUT_MAX_CLARIFICATIONS` | 2 | Maximum clarification rounds |
 | `SCOUT_TARGET_POSTINGS`, `SCOUT_MIN_POSTINGS` | 40, 20 | Collection target and sufficiency threshold |
 | `SCOUT_MAX_QUERIES`, `SCOUT_TOOL_ROUNDS` | 5, 2 | Distinct executed queries per run and tool-selection turns per collection pass |

@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     scout_tool_rounds: int = Field(default=2, ge=1, le=4)
     scout_initial_recency_days: int = Field(default=30, ge=1, le=90)
     scout_max_recency_days: int = Field(default=90, ge=1, le=180)
+    scout_reports_db_path: Path = Path(".scout/reports.sqlite3")
+    scout_enable_analysis_models: bool = False
+    scout_skill_batch_size: int = Field(default=4, ge=1, le=24)
+    scout_skill_concurrency: int = Field(default=2, ge=1, le=8)
+    scout_skill_batch_timeout_seconds: TimeoutSeconds = 75
+    scout_skill_description_chars: int = Field(default=1800, ge=200, le=4000)
+    scout_skill_output_tokens: int = Field(default=6144, ge=1024, le=16384)
+    scout_skill_split_depth: int = Field(default=2, ge=0, le=3)
 
     @model_validator(mode="after")
     def check_collection_limits(self) -> "Settings":

@@ -1,6 +1,9 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import errno
 from enum import StrEnum
+from hashlib import sha256
+import os
 from pathlib import Path
 from typing import NamedTuple
 
@@ -119,23 +122,39 @@ class RunClaims:
     """Single writer per thread, including across application processes."""
 
     def __init__(self, path: Path) -> None:
-        self.path = path
+        self.path = path.resolve()
+        self.directory = self.path.with_name(self.path.name + ".claims")
 
     async def initialize(self) -> None:
-        async with sqlite_connection(self.path) as db:
-            await db.execute("CREATE TABLE IF NOT EXISTS run_claims (run_id TEXT PRIMARY KEY)")
-            await db.commit()
+        self.directory.mkdir(parents=True, exist_ok=True)
+
+    async def _legacy_claim(self, run_id: str) -> bool:
+        if not self.path.is_file():
+            return False
+        async with aiosqlite.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=10) as db:
+            async with db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='run_claims'") as cursor:
+                if await cursor.fetchone() is None:
+                    return False
+            async with db.execute("SELECT 1 FROM run_claims WHERE run_id = ?", (run_id,)) as cursor:
+                return await cursor.fetchone() is not None
 
     @asynccontextmanager
     async def claim(self, run_id: str) -> AsyncIterator[None]:
-        async with sqlite_connection(self.path) as db:
-            async with db.execute("INSERT OR IGNORE INTO run_claims VALUES (?)", (run_id,)) as cursor:
-                if cursor.rowcount != 1:
-                    raise RunBusyError("An operation is already in progress for this run.")
-            await db.commit()
-        try:
+        # The descriptor owns the lock and the OS releases it if the process exits.
+        marker = self.directory / (sha256(run_id.encode()).hexdigest() + ".lock")
+        with marker.open("a+b") as lock:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    lock.seek(0)
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as error:
+                if error.errno not in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
+                    raise
+                raise RunBusyError("An operation is already in progress for this run.") from error
+            if await self._legacy_claim(run_id):
+                raise RunBusyError("A legacy claim exists for this run. Verify the previous app is stopped before clearing it.")
             yield
-        finally:
-            async with sqlite_connection(self.path) as db:
-                await db.execute("DELETE FROM run_claims WHERE run_id = ?", (run_id,))
-                await db.commit()

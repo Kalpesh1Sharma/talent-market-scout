@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from talent_market_scout.analysis_graph import MarketWorkflow, can_analyze
 from talent_market_scout.collection import (
     PERMANENT_STOPS,
     TRANSIENT_STOPS,
@@ -45,6 +46,7 @@ from talent_market_scout.state import (
     ModelOutcome,
     PlanRevision,
     PlanningOutcome,
+    ReportStatus,
     RetryCounters,
     RunFailure,
     RunStatus,
@@ -111,6 +113,7 @@ class ScoutWorkflow:
         graph.add_node("assess_data_sufficiency", self.assess_data_sufficiency)
         graph.add_node("broaden_search", self.broaden_search)
         graph.add_node("collection_complete", self.collection_complete)
+        MarketWorkflow(self.settings, self.models, self.clock).add_nodes(graph)
         graph.add_edge(START, "initialize_run")
         graph.add_edge("initialize_run", "assess_request")
         graph.add_conditional_edges("assess_request", self.route_assessment)
@@ -121,8 +124,15 @@ class ScoutWorkflow:
         graph.add_edge("deduplicate_and_filter", "assess_data_sufficiency")
         graph.add_conditional_edges("assess_data_sufficiency", self.route_collection)
         graph.add_edge("broaden_search", "fetch_postings")
-        graph.add_edge("collection_complete", END)
+        graph.add_conditional_edges(
+            "collection_complete", self.route_analysis,
+            {"assess_evidence_quality": "assess_evidence_quality", END: END},
+        )
         return graph.compile(checkpointer=checkpointer)
+
+    @staticmethod
+    def route_analysis(state: ScoutState) -> str:
+        return "assess_evidence_quality" if can_analyze(state) else END
 
     def initialize_run(self, state: ScoutState) -> dict:
         return {
@@ -520,4 +530,6 @@ class ScoutWorkflow:
         }
         if failure:
             update["failure"] = failure
+        if can_analyze(state | update):
+            update["report_status"] = ReportStatus.PROCESSING
         return update

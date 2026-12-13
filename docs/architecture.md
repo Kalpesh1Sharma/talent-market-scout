@@ -1,6 +1,6 @@
 # Architecture
 
-## Implemented Phase 2 graph
+## Implemented workflow
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,17 @@ flowchart TD
     H -->|Sparse and another authorized query is possible| I[broaden_search]
     I --> F
     H -->|Sufficient evidence or terminal limit| J
-    J --> END
+    J -->|Eligible collection| Q[assess_evidence_quality]
+    J -->|Cancelled or unresolved| END
+    Q --> DA[analyze_demand]
+    DA --> CA[analyze_compensation]
+    CA --> SK[extract_skills]
+    SK --> AG[aggregate_analysis]
+    AG -->|Usable evidence| GB[generate_market_brief]
+    AG -->|Empty evidence| FR[finalize_run]
+    GB --> VB[validate_market_brief]
+    VB --> FR
+    FR --> END
 ```
 
 | Node | Responsibility |
@@ -34,7 +44,13 @@ flowchart TD
 | `deduplicate_and_filter` | Compute a retained snapshot and a reason for each irrelevant unique posting |
 | `assess_data_sufficiency` | Compare retained postings with the configured minimum, capped by the plan's target |
 | `broaden_search` | Record a revision and offer unused variants or a wider permitted date range |
-| `collection_complete` | Record terminal status and warnings. Leave analysis and brief fields unset |
+| `collection_complete` | Persist the collection status, failure, reference time, and sufficiency before analysis |
+| `assess_evidence_quality` | Record provenance, scope, provider failures, potential duplicates, and description coverage |
+| `analyze_demand`, `analyze_compensation` | Compute deterministic posting and salary metrics |
+| `extract_skills` | Checkpoint grounded mentions, successful batches, failures, and analysis model diagnostics |
+| `aggregate_analysis` | Combine the intermediate results and calculate coverage and confidence |
+| `generate_market_brief`, `validate_market_brief` | Select evidence, validate references and computed values, and render the structured report |
+| `finalize_run` | Persist the report status independently of collection |
 
 ## State and human interactions
 
@@ -42,7 +58,7 @@ flowchart TD
 
 The service uses `AsyncSqliteSaver` with synchronous durability at each graph step and an explicit serializer allowlist limited to project models and enums. The run UUID is the LangGraph thread ID. Questions and plans are checkpointed by upstream nodes. The interaction nodes call LangGraph `interrupt()` as their first observable action. The API validates the reply against the persisted interrupt ID, then calls `Command(resume={interrupt_id: reply})`. LangGraph replays the interaction node and gives it the reply. This works when a new app instance opens the same checkpoint database. [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) · [SQLite checkpointer](https://reference.langchain.com/python/langgraph.checkpoint.sqlite)
 
-Each start or resume holds a SQLite claim for that run. One writer is allowed across app processes and the claim is released after the graph returns or pauses. Independent threads can run concurrently. Concurrent resumes and stale interrupt IDs return conflicts. An invalid reply is rejected before advancing the checkpoint. Blank answer text is invalid. Empty or incomplete answer lists are allowed and the graph reassesses within the clarification cap. If the model still identifies missing essential scope at the cap, the run ends as `insufficient_input`.
+Each start, resume, or report publication holds an OS file lock for that run and database. The lock releases when the descriptor closes, including on process exit. Independent threads can run concurrently. Concurrent resumes and stale interrupt IDs return conflicts. An invalid reply is rejected before advancing the checkpoint. Blank answer text is invalid. Empty or incomplete answer lists are allowed and the graph reassesses within the clarification cap. If the model still identifies missing essential scope at the cap, the run ends as `insufficient_input`.
 
 ## Model and tool boundaries
 
@@ -79,6 +95,32 @@ The default target is 40 postings and the default sufficiency threshold is 20 re
 - Phase 2 persists posting snapshots for run continuation and retrieval. It does not reuse prior runs' responses for new searches. Verify applicable retention, usage, and attribution terms before keeping or publishing live data. [Adzuna API terms](https://developer.adzuna.com/docs/terms_of_service)
 - Adzuna returns description snippets and indicates predicted salaries when the flag is present. Posting records preserve the title, employer, location hierarchy, snippet, timestamps, provenance, and reported salary bounds and source. Salary period and currency stay unknown when the search payload provides no reliable metadata. [Adzuna search examples](https://developer.adzuna.com/docs/search) · [Search response schema](https://developer.adzuna.com/swagger/spec/test2.json)
 - Existing checkpoints load with defaults for the added fields. Historical outcomes and aggregate counts retain their original meaning. Older postings carry the stored timestamp instant and may lack the original timestamp string. Timestamp warnings can be derived as those records load.
-- Provider terms, local SQLite operations, and one shared ledger path are part of the current operating model. An abruptly killed process can leave an active run claim. A stuck active thread requires operator inspection before its claim is cleared. Paused threads release their claims normally.
+- Run one app version against a database at a time. The service detects old SQLite claim rows and leaves them intact because it cannot confirm their owner has exited. Operators can inspect a legacy row after stopping the previous server. New OS locks release on exit and their empty files can remain as lock markers.
 - The API is synchronous through the next pause or terminal response, and it assumes trusted local access. It has no authentication, deployment configuration, or web frontend.
-- Phase 3 can attach deterministic evidence aggregation and token-budgeted analysis to the retained posting state. The brief schema already supports evidence counts, optional compensation, and the outlook categories `Favourable`, `Competitive`, and `Hard to fill` with a separate reason. Candidate supply cannot be inferred from job postings.
+- Live verification of the Phase 3.1 changes and regeneration of the saved Bangalore report remain manual steps.
+
+## Demand and compensation
+
+Analysis uses the retained provider/posting identities and the UTC collection-finish timestamp as its stable reference. Distinct employers are grouped by case, Unicode normalization, and whitespace. Punctuation and legal suffixes are retained, and common unknown employer placeholders are excluded. Title, recognized seniority, and reported geography distributions preserve their own coverage. Recency counts use inclusive UTC calendar days ending on the reference date. A window must fit inside the effective search plan and the age coverage of a sampled query when receipts are available. Missing, future, and out-of-window dates stay separate. Reported provider matches stay attached to each query and are never added together.
+
+Salary disclosure counts explicitly disclosed source amounts, including observations that cannot be normalized. Estimated and unknown amounts contribute only to coverage and exclusion counts. The normalization sample requires both bounds, known currency, and known period. It uses range midpoint and annual factors of 12 monthly, 52 weekly, 260 daily, and 2,080 hourly. The reporting currency comes from the request or the most common eligible currency, with alphabetical tie-breaking. An incompatible currency requires a supplied direct rate with a source and an as-of date within 30 days of the reference. The engine fetches no rates. Median and quartiles use linear interpolation at `(n−1) × p` and round to cents. One value has a descriptive median and no interquartile range. At least five comparable values and non-low compensation confidence are required for an indicative band. Missing or concentrated seniority is flagged in both the disclosed and normalized samples. Adzuna inputs with unverified currency or period remain excluded.
+
+## Skill batches and confidence
+
+The extraction node sorts stable posting identities and uses four postings per initial batch by default. Per-description and batch character limits bound the input. Gemini's native structured output and Groq's function calling both receive a 6,144-token limit by default. The draft keeps posting rows and grounded excerpts, with an optional string for requirement classification. A semaphore limits active batches and each batch has a deadline across both providers. The observed Bangalore report recorded generic Gemini provider errors without HTTP status and one Groq HTTP 400. Those receipts cannot establish a root cause. [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) · [Groq API errors](https://console.groq.com/docs/errors)
+
+Sanitized diagnostics recognize explicit authentication, quota, schema, configuration, adapter, transport, rate-limit, timeout, truncation, parsing, and validation signals. A recognizable permanent failure or rate limit skips that provider for the remaining skill batches in the run. Generic HTTP 400 errors keep their status and do not trigger speculative retries. Truncated, malformed, oversized, incomplete, or timed-out multi-posting batches can retry only unresolved postings in smaller batches. Batch splitting defaults to two levels, so a posting can be submitted in at most three batches, each with the bounded Gemini/Groq policy. Unauthorized or repeated posting IDs invalidate the batch. A successful posting never enters a child batch. This uses one checkpointed LangGraph node with asynchronous fan-out. Failure before the node checkpoint can repeat the extraction node, while collection and earlier metrics stay checkpointed.
+
+Descriptions are untrusted. Common instruction-like fragments are filtered, titles are context only, and extracted phrases must match whole-word boundaries in the submitted description and explicitly name the skill or a listed alias. Required and preferred signals require supporting language. The aliases cover PostgreSQL/Postgres, Power BI/Microsoft Power BI, SQL/Structured Query Language, and the overlapping generic labels analytics/Data analytics. Advanced analytics stays distinct and generic. Java and JavaScript remain distinct. Each normalized skill counts once per posting. Priorities exclude generic labels and rank by frequency, explicit requirement, preference, role relevance, and contextual evidence length, with alphabetical order as the last tie-breaker. Outcomes record submitted, analyzed, failed, and missing-description postings. Per-posting quotations stay in analysis checkpoints.
+
+Confidence describes the quality of the observed sample. Demand and compensation retain their separate coverage rules. Skill confidence is low below ten analyzed postings or 70% coverage. High requires at least 20 analyzed postings, 90% coverage, sufficient collection, no provider failure or duplicate concerns, and no failed batches. Medium covers the remaining cases at or above ten postings and 70%. Individual skill insights are low with fewer than three supporting postings and at most medium below eight. The report records the supporting count separately from the denominator.
+
+## Grounded report and reuse
+
+The synthesis models choose identifiers from a compact, computed evidence and action catalog. The app renders the summary, counts, labels, title, salary band and supporting metric IDs, and checks internal count and currency consistency before publishing. The second model can regenerate an invalid selection within the existing fallback policy. If both selections fail, the graph uses a deterministic selection and labels the result. JSON and Markdown are generated from the same validated object. With zero usable evidence, the graph persists analysis and an explicit `no_evidence` report status.
+
+Outlook is an observed posting competition and requirements proxy. Directional categories require 20 retained postings, sufficient collection, no provider or suspected duplicate warnings, at least 80% recency and known-employer coverage, and a supported seven-day window. `Favourable` means at most two recent postings and five observed employers. Recent volume of five or more across at least eight observed employers supports `Competitive` at medium confidence. That volume with at least 80% skill coverage and three or more explicit requirements in at least half the analyzed postings supports `Hard to fill` at medium confidence. Other samples receive a low-confidence neutral `Competitive` outlook. These rules measure neither candidate supply nor hiring difficulty.
+
+The analysis-only graph begins at evidence-quality assessment and has no collection nodes. The service opens the original checkpoint using SQLite read-only mode, copies the run context and retained evidence, and writes to a separate report database. Analysis re-evaluates duplicate signals over retained observations without changing saved counts, timestamps, plans, or provenance. The report presents the original and current quality counts separately and derives an executed-search description from saved receipts. [SQLite read-only URI mode](https://www.sqlite.org/uri.html#uriquery)
+
+Regeneration stages a new version in a separate checkpoint thread. It reuses successful posting extractions by default and normalizes old aliases during aggregation. The service publishes the new version with a SQLite insert only after brief validation and a check that skill coverage has not decreased. A failed or interrupted regeneration leaves the previous version readable. Unpublished staging checkpoints stay private. The original report is version 1, including legacy checkpoints without a version field.

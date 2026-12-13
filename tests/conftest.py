@@ -77,6 +77,19 @@ def normal_policy(name, data, messages):
         return {"status": "clear", "reason": "Specific role and locality.", "role": role, "location": location}
     if name == "SearchPlanDraft":
         return {"title_variants": [data["request"]["role"]]}
+    if name == "SkillBatchDraft":
+        return {"postings": [
+            {"posting_id": posting["posting_id"], "skills": [{
+                "skill": "SQL", "evidence": "requiring SQL", "requirement": "required",
+            }] if "requiring SQL" in posting["description"] else []}
+            for posting in data["postings"]
+        ]}
+    if name == "ReportDraft":
+        return {
+            "summary_metrics": ["demand.retained"],
+            "insight_metrics": [metric["metric_id"] for metric in data["metrics"][:5]],
+            "recommendation_ids": list(data["recommendations"]),
+        }
     return ai_call(name, data["authorized_queries"][0], f"search-{sum(isinstance(m, ToolMessage) for m in messages)}")
 
 

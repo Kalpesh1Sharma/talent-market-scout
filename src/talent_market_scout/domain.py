@@ -217,6 +217,8 @@ class Insight(DomainModel):
     confidence: Confidence
     evidence_count: PositiveInt
     posting_ids: list[NonBlank] = Field(default_factory=list)
+    metric_id: NonBlank | None = None
+    denominator: PositiveInt | None = None
 
 
 class EvidenceCounts(DomainModel):
