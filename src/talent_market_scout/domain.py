@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
@@ -12,6 +12,8 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     StringConstraints,
+    field_serializer,
+    field_validator,
     model_validator,
 )
 
@@ -23,6 +25,7 @@ CurrencyCode = Annotated[
     str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[a-zA-Z]{3}$")
 ]
 SalaryAmount = Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+POSTING_TIMESTAMP_TOLERANCE = timedelta(hours=6)
 
 
 class DomainModel(BaseModel):
@@ -45,13 +48,15 @@ class HiringPreferences(DomainModel):
 
 class HiringRequest(DomainModel):
     role: NonBlank
-    location: NonBlank
+    location: NonBlank | None = None
     preferences: HiringPreferences = Field(default_factory=HiringPreferences)
+    reporting_currency: CurrencyCode | None = None
 
 
 class ClarificationQuestion(DomainModel):
     id: NonBlank
     question: NonBlank
+    choices: list[NonBlank] = Field(default_factory=list, max_length=6)
 
 
 class ClarificationAnswer(DomainModel):
@@ -95,6 +100,10 @@ class SearchPlan(DomainModel):
     location: SearchLocation
     date_range: DateRange
     target_posting_count: PositiveInt
+    primary_role: NonBlank | None = None
+    preferences: HiringPreferences = Field(default_factory=HiringPreferences)
+    assumptions: list[NonBlank] = Field(default_factory=list)
+    rationale: NonBlank | None = None
 
     @model_validator(mode="after")
     def check_distinct_titles(self) -> Self:
@@ -140,6 +149,13 @@ class PostedSalary(DomainModel):
         return self
 
 
+class PostingQualityWarning(StrEnum):
+    DESCRIPTION_SNIPPET = "description_snippet"
+    FUTURE_POSTED_AT = "future_posted_at"
+    SUSPICIOUS_FUTURE_POSTED_AT = "suspicious_future_posted_at"
+    POSSIBLE_DUPLICATE = "possible_duplicate"
+
+
 class JobPosting(DomainModel):
     provider: NonBlank
     posting_id: NonBlank
@@ -149,12 +165,45 @@ class JobPosting(DomainModel):
     title: NonBlank
     employer: NonBlank | None = None
     location: NonBlank | None = None
+    location_hierarchy: list[NonBlank] = Field(default_factory=list)
     description: str | None = None
     posted_at: AwareDatetime | None = None
+    source_posted_at: str | None = None
     url: HttpUrl | None = None
     salary: PostedSalary | None = None
     employment_type: NonBlank | None = None
     working_hours: NonBlank | None = None
+    work_arrangement: WorkArrangement | None = None
+    quality_warnings: list[PostingQualityWarning] = Field(default_factory=list)
+
+    @field_validator("posted_at", "collected_at")
+    @classmethod
+    def normalize_timestamp(cls, value: datetime | None) -> datetime | None:
+        return value.astimezone(UTC) if value is not None else None
+
+    @property
+    def timestamp_warning(self) -> PostingQualityWarning | None:
+        if self.posted_at is None or self.posted_at <= self.collected_at:
+            return None
+        if self.posted_at - self.collected_at > POSTING_TIMESTAMP_TOLERANCE:
+            return PostingQualityWarning.SUSPICIOUS_FUTURE_POSTED_AT
+        return PostingQualityWarning.FUTURE_POSTED_AT
+
+    @property
+    def recency_posted_at(self) -> datetime | None:
+        """Timestamp eligible for recency metrics."""
+        return self.posted_at if self.timestamp_warning is None else None
+
+    @model_validator(mode="after")
+    def record_quality_warnings(self) -> Self:
+        warning = self.timestamp_warning
+        if warning is not None and warning not in self.quality_warnings:
+            self.quality_warnings = [*self.quality_warnings, warning]
+        return self
+
+    @field_serializer("url", when_used="unless-none")
+    def serialize_url(self, value: HttpUrl) -> str:
+        return str(value)
 
 
 class Confidence(StrEnum):
@@ -215,6 +264,12 @@ class AnalysisResult(DomainModel):
     compensation: CompensationSummary | None = None
 
 
+class HiringOutlook(StrEnum):
+    FAVOURABLE = "Favourable"
+    COMPETITIVE = "Competitive"
+    HARD_TO_FILL = "Hard to fill"
+
+
 class MarketBrief(DomainModel):
     hiring_request: HiringRequest
     search_plan: SearchPlan
@@ -223,5 +278,6 @@ class MarketBrief(DomainModel):
     insights: list[Insight] = Field(default_factory=list)
     analysis: AnalysisResult
     recommendations: list[NonBlank] = Field(default_factory=list)
-    hiring_outlook: NonBlank
+    hiring_outlook: HiringOutlook | None = None
+    hiring_outlook_reason: NonBlank
     run_notes: list[NonBlank] = Field(default_factory=list)

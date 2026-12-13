@@ -1,77 +1,84 @@
 # Architecture
 
-## Phase 1 foundation
-
-`domain.py` contains the validated request, clarification, plan, posting, analysis, and brief contracts. `state.py` defines the channels for a future LangGraph `StateGraph`. `jobs/base.py` lets the graph depend on a provider protocol and typed outcomes. `jobs/adzuna.py` owns HTTP, credential handling, translation, and pagination. `llms.py` builds configured LangChain chat clients in Gemini-then-Groq order so each node can bind tools or a structured-output schema to both clients before applying fallback. FastAPI exposes a liveness check.
-
-## Intended LangGraph flow
+## Implemented Phase 2 graph
 
 ```mermaid
 flowchart TD
-    A[Validate hiring request] --> B{Ambiguous?}
-    B -->|Clear| E[Build and validate search plan]
-    B -->|Ambiguous| C[Prepare one to three questions]
-    C --> D[Interrupt and validate answers on resume]
-    D -->|Resolved or safe assumptions| E
-    D -->|Market or role still unresolved| L[Return clarification needed]
-    E --> F[Model calls validated jobs tool]
-    F --> G[Deduplicate and filter postings]
-    G --> H{Enough usable evidence?}
-    H -->|Sparse and budget remains| I[Broaden search up to twice]
+    START --> A[initialize_run]
+    A --> B[assess_request]
+    B -->|Ambiguous and rounds remain| C[clarify_request]
+    C -->|Resume same thread| B
+    B -->|Clear| D[plan_search]
+    B -->|Assessment failed or input insufficient| J[collection_complete]
+    D -->|Approval enabled| E[approve_search_plan]
+    D -->|Approval disabled| F[fetch_postings]
+    D -->|Planning failed| J
+    E -->|Approve or edit| F
+    E -->|Cancel| J
+    F --> G[deduplicate_and_filter]
+    G --> H[assess_data_sufficiency]
+    H -->|Sparse and another authorized query is possible| I[broaden_search]
     I --> F
-    H -->|Enough evidence or search ended| J[Aggregate statistics and analyse batches]
-    J --> K[Validate brief and render JSON and Markdown]
+    H -->|Sufficient evidence or terminal limit| J
+    J --> END
 ```
 
-Use a stable `configurable.thread_id` for each conversation and a separate run ID for provenance. Compile with a checkpointer, using SQLite for local durable runs and an in-memory saver in tests. Checkpoint the questions before entering the clarification node. The node calls `interrupt()` with a JSON-serializable payload and resumes through `Command(resume=...)` on the same thread. LangGraph replays the node from its beginning, so avoid API calls and other side effects before the interrupt. Link answers to question IDs and validate them before they affect the plan. Test checkpoint round-trips for the typed payloads when selecting the SQLite serializer. [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) · [LangGraph persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
-
-Resolve the role, country, and location from the request and answers. If a vague answer leaves only optional preferences open, record any assumption that affects the search. If a required value is still unresolved, surface the missing detail without spending quota. A clear request should reach planning directly. Build an inclusive date range, title variants, market, and target count. Translate the date range to Adzuna's relative age filter and enforce the exact date window locally using posting timestamps. Keep any broadening within the resolved country and record its scope.
-
-Bind a LangChain `@tool` to the model for search. Validate tool inputs against the plan and provider coverage before dispatch, and enforce budgets in the provider independently of model behavior. Deduplicate using provider, market, and posting ID and, where justified, normalized employer, title, and location across reposts. Count only relevant, unique postings toward the evidence target. Broaden at most twice when scarcity is the cause and the budget allows it. On terminal provider errors or exhaustion, proceed with available evidence or return an explicit insufficient-evidence outcome.
-
-## Typed state
-
-| Field | Contents |
+| Node | Responsibility |
 | --- | --- |
-| `request`, `resolved_request` | Original hiring request and request after clarification |
-| `clarification_history` | Question sets and answers keyed by question ID |
-| `search_plan` | Validated title variants, market, date range, and posting target |
-| `retries` | Search-broadening and model retry counters |
-| `search_outcomes` | Per-search stop reason, origin, requests, provider count, and invalid-row count |
-| `postings` | Posting records with provider, collection timestamp, and origin |
-| `analysis` | Evidence counts, compensation, and employer, recency, and skill counts |
-| `brief` | Validated final report |
-| `run` | Run ID, status, timing, request count, and safe diagnostic notes |
+| `initialize_run` | Capture approval and clarification policy in the thread and initialize counters |
+| `assess_request` | Validate a structured model assessment against the request, answers, and provider coverage. Preserve original request and record a grounded resolution or questions |
+| `clarify_request` | Interrupt with structured questions, stable question IDs, suggested choices, and request context. Record validated answers on resume |
+| `plan_search` | Validate each proposed title independently, preserve the primary role, and construct the plan with the resolved market, preferences, configured dates, and target |
+| `approve_search_plan` | Interrupt with the proposed plan. Record approval, validated edits, or cancellation |
+| `fetch_postings` | Offer only current authorized queries to the tool-bound model. Execute validated tool messages and capture typed outcomes |
+| `deduplicate_and_filter` | Compute a retained snapshot and a reason for each irrelevant unique posting |
+| `assess_data_sufficiency` | Compare retained postings with the configured minimum, capped by the plan's target |
+| `broaden_search` | Record a revision and offer unused variants or a wider permitted date range |
+| `collection_complete` | Record terminal status and warnings. Leave analysis and brief fields unset |
 
-Keep credentials and provider clients outside graph state. Avoid storing duplicate posting payloads in search outcomes. The graph can replace the posting channel with a deduplicated snapshot at each collection step. If analysis later uses parallel `Send` fan-out, add a reducer with explicit merge semantics for batch results.
+## State and human interactions
 
-## Adzuna contract and constraints
+`ScoutState` uses typed channels carrying Pydantic models for the original and resolved hiring request, reporting currency, clarification answers, pending interaction, original and approved plan, active plan revisions, executed queries, raw normalized postings, retained postings, exclusion counts, retries, and model diagnostics. `RunMetadata` stores timestamps, provider request consumption, and status. Terminal statuses are `collection_complete`, `partial`, `insufficient_evidence`, `insufficient_input`, `cancelled`, and `failed`.
 
-- The official search endpoint is `GET /v1/api/jobs/{country}/search/{page}`, with page numbers starting at 1. It accepts `what`, `where`, `max_days_old`, `results_per_page`, and date sorting. Adzuna requires `app_id` and `app_key` in the query string. The provider injects both credentials at the transport boundary, below HTTPX request logging, and leaves redirects disabled. [Search endpoint specification](https://developer.adzuna.com/swagger/spec/test2.json) · [API overview](https://developer.adzuna.com/overview)
-- The search specification documents these country codes: `at`, `au`, `be`, `br`, `ca`, `ch`, `de`, `es`, `fr`, `gb`, `in`, `it`, `mx`, `nl`, `nz`, `pl`, `sg`, `us`, and `za`. It does not establish listing depth by locality. The search specification sets a minimum page size of 1 and publishes no maximum page size. The default page size of 20 is a project setting. [Search endpoint specification](https://developer.adzuna.com/swagger/spec/test2.json)
-- Adzuna documents 25 test calls on its Pending Activation plan. A page request debits the local budget before dispatch, including failed or timed-out attempts. The budget applies to a single provider instance on one event loop, across concurrent searches. A provider response of 429 halts further requests on that instance. Future live runs that span restarts or workers need a shared durable budget or another way to check the account allowance. [Adzuna test plan](https://developer.adzuna.com/signup/success)
-- The API supplies description snippets and a flag for Jobsworth salary estimates. The adapter preserves estimates and employer-provided salary bounds as distinct sources. It leaves salary currency and period unknown because those fields are absent from the search result schema. A missing estimate flag leaves the source unknown. [Adzuna search examples](https://developer.adzuna.com/docs/search) · [Search response schema](https://developer.adzuna.com/swagger/spec/test2.json)
-- Phase 1 makes zero live requests and implements no response cache. Before retaining or reusing retrieved data, verify that the account terms permit the intended retention and use. Any later cache must preserve the original retrieval timestamp and mark cached evidence. Follow Adzuna's attribution requirements for published data and obtain any written permission required for the intended use. [Adzuna API terms](https://developer.adzuna.com/docs/terms_of_service)
+The service uses `AsyncSqliteSaver` with synchronous durability at each graph step and an explicit serializer allowlist limited to project models and enums. The run UUID is the LangGraph thread ID. Questions and plans are checkpointed by upstream nodes. The interaction nodes call LangGraph `interrupt()` as their first observable action. The API validates the reply against the persisted interrupt ID, then calls `Command(resume={interrupt_id: reply})`. LangGraph replays the interaction node and gives it the reply. This works when a new app instance opens the same checkpoint database. [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) · [SQLite checkpointer](https://reference.langchain.com/python/langgraph.checkpoint.sqlite)
 
-## Failures and evidence rules
+Each start or resume holds a SQLite claim for that run. One writer is allowed across app processes and the claim is released after the graph returns or pauses. Independent threads can run concurrently. Concurrent resumes and stale interrupt IDs return conflicts. An invalid reply is rejected before advancing the checkpoint. Blank answer text is invalid. Empty or incomplete answer lists are allowed and the graph reassesses within the clarification cap. If the model still identifies missing essential scope at the cap, the run ends as `insufficient_input`.
 
-| Condition | Handling |
-| --- | --- |
-| Unsupported market or missing credentials | Fail locally. The graph can request a supported market or route to a configured alternate provider |
-| Budget or rate limit exhausted | Stop requesting pages and keep previously collected postings. Record the stop reason and scope limits |
-| Timeout, network failure, or HTTP error | Return a typed result with any completed pages. Budget debits still count. Route retry decisions through bounded run policy |
-| Malformed response | Stop on an invalid envelope. Skip malformed rows, count them, and preserve postings with missing or invalid salary fields |
-| Sparse or zero evidence | Report the sample size, limits, and unknowns. Use lower confidence for weak findings and omit unsupported insights |
-| Malformed model output | Validate before use. Try a bounded repair or the configured fallback; record a partial result if evidence supports one |
-| Untrusted posting content | Treat description snippets as data. Keep tool execution under graph control and validate model outputs |
+## Model and tool boundaries
 
-Measure posting-based demand, recency, employers, and requested skills. Count each normalized skill once per posting. Report demand within the sampled scope and avoid candidate supply inferences. Treat the provider's reported search count as query metadata since counts for overlapping queries cannot be summed as unique demand.
+Gemini is tried first, then Groq. The installed integrations use native JSON Schema for Gemini and function calling for Groq by default. Phase 2.1 asks the planning model for title variants only. The application copies the resolved role, market and preferences, applies the configured date range and target, and explains the actual search. This removes date, enum, and optional-field echoes from the model boundary. Both saved Phase 2 runs recorded a Gemini planning `invalid_response` followed by a successful Groq attempt. Those checkpoints contain no details that identify the specific parsing or validation failure. [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) · [LangChain Gemini integration](https://docs.langchain.com/oss/python/integrations/chat/google_generative_ai)
 
-Aggregate quantitative evidence deterministically. Compute salary disclosure rate over analysed unique postings and report the comparable subset separately. Exclude provider estimates and unknown-source salaries from disclosed-salary statistics. Normalize only with defensible currency and period data, record conversion assumptions, and compute median and middle 50% from comparable values. If the comparable sample is empty, leave quantiles null. For more than 200 postings, batch LLM analysis and also bound every batch by the configured model's token budget, allowing room for instructions and output. Use the validated brief as the source for both JSON and Markdown. Carry evidence counts, confidence, provenance, recommendations, hiring outlook, and run notes into the report.
+Planning normalizes and deduplicates proposed titles using the same normalization as query identity. The primary role is always first. Rejected suggestions retain their original draft indexes in diagnostics. With no specified seniority, the plan keeps the broad primary title and drops level-specific variants. With an explicit level, it preserves the preference and drops conflicting titles. The relevance filter applies the existing seniority check to collected postings.
 
-## Milestones
+An accepted subset is recorded as `partial_variant_acceptance` in the run and `partial_acceptance` on the successful model attempt. If a backend supplies no usable titles, the normal bounded fallback can try the next backend. When both fail to supply usable titles, a resolved and supported request can use `deterministic_fallback` with the validated primary role alone. This plan still follows the approval and cancellation path and requires a valid model-issued tool call to collect postings.
 
-1. **Phase 1** establishes the contracts, mocked tests, opt-in smoke command, and the liveness endpoint.
-2. **Phase 2** implements the typed graph, SQLite checkpointing, clarification and resume, plan generation, model-driven tool calling, and bounded search. Verify clear, ambiguous, resumed, and sparse runs with fixture providers and models.
-3. **Phase 3** adds deterministic aggregation, token-budgeted analysis, and evidence-backed rendering. Use the same validated brief for JSON and Markdown.
-4. **Later work** can add plan approval, parallel batches via `Send`, the React and TypeScript dashboard, an execution timeline, evidence links, persistent preferences, and deployment.
+The invocation layer distinguishes provider errors, structured parsing and schema errors, semantic scope errors, and invalid tool calls. Exhausted model attempts produce `model_unavailable` for provider failures, `invalid_model_response` for invalid replies, or `semantic_validation_failed` for replies that fail scope checks. If failure types are mixed, the terminal error reflects the most specific validation stage. Diagnostics contain bounded error categories, schema-owned paths, and HTTP status when available. Response text, input values, upstream error bodies, and headers stay out of diagnostics. SDK retries stay disabled and the invocation layer retries transient failures within its configured limit.
+
+Every search selection comes from `bind_tools()` and an AI tool-call message. The graph requires a single valid call with an exact authorized title, country, locality, page-age filter, and target. Repeated queries are removed from the authorization set. The async LangChain `@tool` returns a `ToolMessage` with compact JSON in its content and a typed result in its artifact. Only the compact result is sent back to the model when another selection is needed. The graph collects postings from the artifact. It never feeds provider descriptions into the tool-selection prompt. Fallback reruns only model selection and cannot replay a completed provider call. [LangChain tools](https://docs.langchain.com/oss/python/langchain/tools)
+
+## Adzuna request protection
+
+The adapter preserves the verified request format. It uses the configured page size, `content-type=application/json`, and the documented `what`, `where`, and relative age parameters. It preserves partial pages, records the HTTP status when a response arrives, and bounds each attempt with a timeout. Country validation uses the official search-market list. Adzuna requires credentials in query parameters, so the adapter injects them beneath HTTPX request logging and disables redirects. [Adzuna search specification](https://developer.adzuna.com/swagger/spec/test2.json)
+
+The API and optional live smoke check share a ledger separate from checkpoints. A `BEGIN IMMEDIATE` transaction checks global and per-run balances, inserts a request reservation, and commits before HTTP dispatch. The run ID, a query hash, and page number prevent a second reservation for the same page in that thread. The initial ledger seed is idempotent. The existing ledger has four seeded attempts plus two recorded requests, leaving 19 of 25. The six-attempt default applies to fresh ledgers. Failed attempts remain charged. A persisted 429 latch blocks subsequent requests across app instances. Both the adapter's per-search cap and the graph's query cap still apply. [Adzuna test allowance](https://developer.adzuna.com/signup/success)
+
+## Evidence selection
+
+The primary identity is provider plus posting ID. Secondary checks compare records only within the same normalized employer, title, locality, and country. A shared listing-specific canonical URL and UTC posting date can establish identity. Tracking parameters are ignored and substantive parameters are preserved. A shared explicit requisition ID can establish identity when the dates are within seven days and at least 80% of the shorter description's four-word sequences also occur in the longer one. Conflicting requisition IDs keep vacancies distinct.
+
+With distinct listing URLs and no corroborating identity, at least 75% overlap across the combined set of four-word sequences within seven days flags both retained postings as possible duplicates. Description comparisons require at least 24 distinct words and 15 shared four-word sequences. Known boilerplate sentences and requisition labels are excluded from the text comparison. Statistics distinguish removals by reason, flagged retained postings, and relevance exclusions. Provider-invalid rows are recorded separately.
+
+The relevance filter checks role, geography, recency, seniority, employment, work arrangement, and required skills. It compares normalized role terms and locality, using the location hierarchy when available. Explicit preference matches require positive evidence in posting metadata, title, or, for skills, the description snippet. Missing metadata can reduce recall.
+
+Posting and collection timestamps are normalized to UTC without changing the instant. New Adzuna records retain the exact source timestamp string. A posting with up to six hours of forward skew is flagged and eligible for retention only when both UTC dates fit the search window. Larger future discrepancies are flagged and excluded from retained postings. Use `JobPosting.recency_posted_at` for future recency calculations. It returns no value for any future or missing posting timestamp. Source dates and the raw posting records remain available for audit. The six-hour tolerance covers the largest observed forward skew of about 5.2 hours in the saved Bangalore run.
+
+The default target is 40 postings and the default sufficiency threshold is 20 retained unique postings. A sparse run can broaden at most twice. It tries unused authorized variants first, then expands recency up to the configured cap when approval is disabled. An approved or edited plan's date window is preserved. All rounds retain the role and geography. Permanent failures, loss of valid model output, and request or query limits halt collection. Cancellation remains terminal. Usable postings with insufficient coverage or a material provider failure yield `partial` even if a later query succeeds. With zero retained postings, a material failure yields `failed`, while a sparse or budget-limited search yields `insufficient_evidence`. Evidence sufficiency, failure details, and warnings remain separately available.
+
+## Current limits
+
+- Phase 2 persists posting snapshots for run continuation and retrieval. It does not reuse prior runs' responses for new searches. Verify applicable retention, usage, and attribution terms before keeping or publishing live data. [Adzuna API terms](https://developer.adzuna.com/docs/terms_of_service)
+- Adzuna returns description snippets and indicates predicted salaries when the flag is present. Posting records preserve the title, employer, location hierarchy, snippet, timestamps, provenance, and reported salary bounds and source. Salary period and currency stay unknown when the search payload provides no reliable metadata. [Adzuna search examples](https://developer.adzuna.com/docs/search) · [Search response schema](https://developer.adzuna.com/swagger/spec/test2.json)
+- Existing checkpoints load with defaults for the added fields. Historical outcomes and aggregate counts retain their original meaning. Older postings carry the stored timestamp instant and may lack the original timestamp string. Timestamp warnings can be derived as those records load.
+- Provider terms, local SQLite operations, and one shared ledger path are part of the current operating model. An abruptly killed process can leave an active run claim. A stuck active thread requires operator inspection before its claim is cleared. Paused threads release their claims normally.
+- The API is synchronous through the next pause or terminal response, and it assumes trusted local access. It has no authentication, deployment configuration, or web frontend.
+- Phase 3 can attach deterministic evidence aggregation and token-budgeted analysis to the retained posting state. The brief schema already supports evidence counts, optional compensation, and the outlook categories `Favourable`, `Competitive`, and `Hard to fill` with a separate reason. Candidate supply cannot be inferred from job postings.

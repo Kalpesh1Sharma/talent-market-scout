@@ -24,14 +24,8 @@ async def run_check(country: str, keywords: str, locality: str | None) -> int:
             limit=1,
         )
         settings = Settings()
-        settings = settings.model_copy(
-            update={
-                "adzuna_request_budget": min(settings.adzuna_request_budget, 1),
-                "adzuna_max_requests_per_search": 1,
-            }
-        )
         async with AdzunaProvider(settings, allow_live=True) as provider:
-            result = await provider.search(query)
+            result = await provider.search(query, request_limit=1)
     except ValidationError:
         print("Invalid search arguments or environment settings.")
         return 2

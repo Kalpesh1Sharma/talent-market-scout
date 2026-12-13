@@ -13,4 +13,6 @@ dist/
 *.db
 *.db-*
 *.sqlite*
-.pytest-tmp/
+.pytest-tmp*/
+.scout/
+.pytest-tmp-*/

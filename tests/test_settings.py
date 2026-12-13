@@ -9,12 +9,6 @@ from talent_market_scout.llms import create_chat_models
 from talent_market_scout.settings import Settings
 
 
-@pytest.fixture(autouse=True)
-def isolated_environment(monkeypatch):
-    for key in (*Settings.model_fields, "GOOGLE_API_KEY"):
-        monkeypatch.delenv(key.upper(), raising=False)
-
-
 def test_loads_dotenv_and_prefers_process_environment(tmp_path, monkeypatch):
     env_file = tmp_path / "fixture.env"
     env_file.write_text(
@@ -37,6 +31,7 @@ def test_example_loads_without_credentials():
     example = Path(__file__).resolve().parents[1] / ".env.example"
     settings = Settings(_env_file=example)
     assert settings.adzuna_request_budget == 25
+    assert settings.adzuna_historical_requests == 6
     assert settings.adzuna_app_id is None
     assert settings.adzuna_app_key is None
     assert settings.gemini_api_key is None

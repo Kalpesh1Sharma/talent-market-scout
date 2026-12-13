@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Evidence-backed hiring market intelligence"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "aiosqlite>=0.21,<1",
     "fastapi>=0.115,<1",
     "httpx>=0.28,<0.29",
     "langchain>=1,<2",
@@ -15,6 +16,7 @@ dependencies = [
     "langchain-google-genai>=4,<5",
     "langchain-groq>=1,<2",
     "langgraph>=1,<2",
+    "langgraph-checkpoint-sqlite>=3.0.1,<5",
     "pydantic>=2.10,<3",
     "pydantic-settings>=2.7,<3",
     "uvicorn>=0.34,<1",

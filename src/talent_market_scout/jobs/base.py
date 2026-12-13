@@ -17,6 +17,7 @@ class SearchStopReason(StrEnum):
     TARGET_REACHED = "target_reached"
     SOURCE_EXHAUSTED = "source_exhausted"
     BUDGET_EXHAUSTED = "budget_exhausted"
+    ALREADY_ATTEMPTED = "already_attempted"
     RATE_LIMITED = "rate_limited"
     AUTH_ERROR = "auth_error"
     REQUEST_REJECTED = "request_rejected"
@@ -56,6 +57,8 @@ class JobsProvider(Protocol):
     @property
     def supported_countries(self) -> frozenset[str]: ...
 
-    async def search(self, query: SearchQuery) -> SearchResult:
-        """Collect up to the requested limit and preserve any partial results."""
+    async def search(
+        self, query: SearchQuery, *, run_id: str | None = None, request_limit: int | None = None
+    ) -> SearchResult:
+        """Collect up to the limit, retaining partial results and respecting the page request cap."""
         ...

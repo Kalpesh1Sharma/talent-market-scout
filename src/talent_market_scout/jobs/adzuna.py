@@ -1,12 +1,15 @@
 import asyncio
+import hashlib
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
+from uuid import uuid4
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 
-from talent_market_scout.domain import EvidenceOrigin, JobPosting, PostedSalary, SalarySource
+from talent_market_scout.domain import EvidenceOrigin, JobPosting, PostedSalary, PostingQualityWarning, SalarySource
 from talent_market_scout.jobs.base import (
     JobsConfigurationError,
     SearchQuery,
@@ -15,6 +18,7 @@ from talent_market_scout.jobs.base import (
     UnsupportedCountryError,
 )
 from talent_market_scout.settings import Settings
+from talent_market_scout.storage import RequestLedger, Reservation
 
 ADZUNA_BASE_URL = "https://api.adzuna.com/v1/api/"
 ADZUNA_COUNTRIES = frozenset(
@@ -32,6 +36,7 @@ class _Page(BaseModel):
 
 class _NamedValue(BaseModel):
     display_name: str | None = None
+    area: list[str] | None = None
 
     @field_validator("display_name")
     @classmethod
@@ -64,8 +69,12 @@ class _AdzunaPosting(BaseModel):
                 "title": self.title,
                 "employer": self.company.display_name if self.company else None,
                 "location": self.location.display_name if self.location else None,
+                "location_hierarchy": [part for part in self.location.area or [] if part.strip()]
+                if self.location else [],
                 "description": self.description,
                 "posted_at": self.created,
+                "source_posted_at": self.created,
+                "quality_warnings": [PostingQualityWarning.DESCRIPTION_SNIPPET] if self.description else [],
                 "url": self.redirect_url,
                 "salary": self._salary(),
                 "employment_type": self.contract_type,
@@ -133,6 +142,7 @@ class AdzunaProvider:
         *,
         allow_live: bool = False,
         mock_transport: httpx.MockTransport | None = None,
+        ledger: RequestLedger | None = None,
     ) -> None:
         if mock_transport is None and not allow_live:
             raise JobsConfigurationError("Live Adzuna access requires explicit opt-in.")
@@ -140,6 +150,9 @@ class AdzunaProvider:
             raise JobsConfigurationError("Set ADZUNA_APP_ID and ADZUNA_APP_KEY to use Adzuna.")
 
         self._settings = settings
+        self._ledger = ledger
+        if mock_transport is None and ledger is None:
+            self._ledger = RequestLedger.from_settings(settings)
         self._requests_remaining = settings.adzuna_request_budget
         self._rate_limited = False
         self._origin = EvidenceOrigin.LIVE if mock_transport is None else EvidenceOrigin.MOCK
@@ -156,12 +169,28 @@ class AdzunaProvider:
         )
 
     async def __aenter__(self) -> "AdzunaProvider":
+        if self._ledger is not None:
+            try:
+                await self._ledger.initialize()
+            except BaseException:
+                await self._client.aclose()
+                raise
         return self
 
     async def __aexit__(self, *exc_info: object) -> None:
         await self._client.aclose()
 
-    async def search(self, query: SearchQuery) -> SearchResult:
+    async def _reserve(self, run_id: str, key: str, page: int) -> Reservation:
+        if self._ledger is not None:
+            return await self._ledger.reserve(run_id, key, page)
+        if not self._requests_remaining:
+            return Reservation.EXHAUSTED
+        self._requests_remaining -= 1
+        return Reservation.ACCEPTED
+
+    async def search(
+        self, query: SearchQuery, *, run_id: str | None = None, request_limit: int | None = None
+    ) -> SearchResult:
         country = query.location.country
         if country not in self.supported_countries:
             raise UnsupportedCountryError(f"Adzuna does not document support for country '{country}'.")
@@ -178,6 +207,11 @@ class AdzunaProvider:
         if query.max_days_old is not None:
             params["max_days_old"] = query.max_days_old
 
+        run_id = run_id or uuid4().hex
+        key = hashlib.sha256(json.dumps([country, params], sort_keys=True).encode()).hexdigest()
+        max_pages = self._settings.adzuna_max_requests_per_search
+        if request_limit is not None:
+            max_pages = min(max_pages, request_limit)
         result = SearchResult(
             provider="adzuna",
             origin=self._origin,
@@ -186,16 +220,22 @@ class AdzunaProvider:
             requests_remaining=self._requests_remaining,
         )
         rows_seen = 0
-        for page_number in range(1, self._settings.adzuna_max_requests_per_search + 1):
+        for page_number in range(1, max_pages + 1):
             if self._rate_limited:
                 result.stop_reason = SearchStopReason.RATE_LIMITED
                 break
-            if self._requests_remaining == 0:
+            reservation = await self._reserve(run_id, key, page_number)
+            if reservation is Reservation.RATE_LIMITED:
+                result.stop_reason = SearchStopReason.RATE_LIMITED
+                break
+            if reservation is Reservation.ALREADY_ATTEMPTED:
+                result.stop_reason = SearchStopReason.ALREADY_ATTEMPTED
+                break
+            if reservation is Reservation.EXHAUSTED:
                 break
 
-            # Reserve before awaiting so searches on this event loop cannot share a request slot.
-            self._requests_remaining -= 1
             result.requests_used += 1
+            result.http_status = None
             try:
                 async with asyncio.timeout(self._settings.adzuna_timeout_seconds):
                     response = await self._client.get(f"jobs/{country}/search/{page_number}", params=params)
@@ -206,11 +246,14 @@ class AdzunaProvider:
                 result.stop_reason = SearchStopReason.NETWORK_ERROR
                 break
 
+            result.http_status = response.status_code
             if response.status_code != 200:
                 result.stop_reason = _http_stop_reason(response.status_code)
-                result.http_status = response.status_code
                 if result.stop_reason is SearchStopReason.RATE_LIMITED:
-                    self._rate_limited = True
+                    if self._ledger is not None:
+                        await self._ledger.set_rate_limit(True)
+                    else:
+                        self._rate_limited = True
                 break
 
             try:
@@ -249,5 +292,9 @@ class AdzunaProvider:
                 result.stop_reason = SearchStopReason.SOURCE_EXHAUSTED
                 break
 
-        result.requests_remaining = self._requests_remaining
+        if self._ledger is not None:
+            budget = await self._ledger.status(run_id)
+            result.requests_remaining = min(budget.remaining, budget.run_remaining)
+        else:
+            result.requests_remaining = self._requests_remaining
         return result

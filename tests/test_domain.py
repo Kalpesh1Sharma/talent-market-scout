@@ -14,6 +14,7 @@ from talent_market_scout.domain import (
     DateRange,
     EvidenceCounts,
     HiringRequest,
+    HiringOutlook,
     Insight,
     MarketBrief,
     PostedSalary,
@@ -83,12 +84,14 @@ def test_market_brief_round_trips_json_with_fixture_evidence():
         summary="Schema fixture",
         insights=[Insight(statement="Fixture observation", confidence="low", evidence_count=1)],
         analysis=AnalysisResult(evidence=EvidenceCounts(mock=1)),
-        hiring_outlook="No market conclusion from this fixture",
+        hiring_outlook_reason="No market conclusion from this fixture",
     )
     restored = MarketBrief.model_validate_json(brief.model_dump_json())
     assert restored == brief
     assert (restored.analysis.evidence.live, restored.analysis.evidence.mock) == (0, 1)
     assert restored.search_plan.location.country == "in"
+    assert restored.hiring_outlook is None
+    assert [category.value for category in HiringOutlook] == ["Favourable", "Competitive", "Hard to fill"]
 
 
 def test_langgraph_accepts_typed_state_and_enforces_retry_schema(monkeypatch):
